@@ -6,12 +6,12 @@ import static org.junit.Assert.fail;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
 
 @RunWith(SpringJUnit4ClassRunner.class)
-@ContextConfiguration(locations = {"classpath:applicationContext.xml"})
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 public class LegacyNotificationEngineIntegrationTest {
 
@@ -20,12 +20,13 @@ public class LegacyNotificationEngineIntegrationTest {
 
   @Test
   public void emailSuccessIsStoredAsSent() throws Exception {
-    LegacyNotificationResponse response = engine.processNotification("EMAIL", "buyer@example.com", "hello");
+    String payload = "Teavituse sisu\n".repeat(1024);
+    LegacyNotificationResponse response = engine.processNotification("EMAIL", "buyer@example.com", payload);
 
     assertThat(response.getStatus()).isEqualTo("S");
     assertThat(response.getDispatchCount()).isEqualTo(1);
     assertThat(response.getFailureCount()).isZero();
-    assertThat(engine.getHistory()).hasSize(1);
+    assertThat(engine.getHistory()).extracting(LegacyNotificationResponse::getPayload).containsExactly(payload);
   }
 
   @Test

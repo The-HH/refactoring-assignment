@@ -29,6 +29,7 @@ dependencies {
     runtimeOnly 'com.h2database:h2'
 
     testImplementation 'org.springframework:spring-test'
+    testImplementation 'org.springframework.boot:spring-boot-test'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.assertj:assertj-core:2.9.1'
 }
