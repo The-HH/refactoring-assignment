@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.annotation.DirtiesContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -20,6 +21,7 @@ import tools.jackson.databind.json.JsonMapper;
         "server.address=127.0.0.1",
         "spring.datasource.url=jdbc:h2:mem:${random.uuid};MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE"
 })
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 class LegacyNotificationHttpIntegrationTest {
 
     @LocalServerPort
@@ -60,6 +62,23 @@ class LegacyNotificationHttpIntegrationTest {
             assertThat(history.size()).isEqualTo(1);
             assertThat(history.get(0)).isEqualTo(sent);
             assertThat(requestJson(client, request("/latest").GET().build())).isEqualTo(sent);
+        }
+    }
+
+    @Test
+    void unsupportedAttemptRemainsInHistoryAfterHttpError() throws Exception {
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            HttpResponse<String> rejected = client.send(request("/send")
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString("""
+                            {"type":"FAX","target":"buyer@example.com","payload":"hello"}
+                            """))
+                    .build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(rejected.statusCode()).isEqualTo(500);
+
+            JsonNode history = requestJson(client, request("/history").GET().build());
+            assertThat(history.size()).isEqualTo(1);
+            assertThat(history.get(0).get("status").asString()).isEqualTo("U");
         }
     }
 

@@ -1,8 +1,12 @@
 package com.example.homework.notification.persistence;
 
+import com.example.homework.notification.domain.Dispatch;
+import com.example.homework.notification.domain.DispatchStatus;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import org.flywaydb.core.Flyway;
@@ -10,8 +14,10 @@ import org.flywaydb.core.api.FlywayException;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class DispatchMigrationIntegrationTest {
 
@@ -24,10 +30,10 @@ class DispatchMigrationIntegrationTest {
             var repository = new DispatchRepository(new JdbcTemplate(dataSource));
 
             assertThat(repository.getHistory()).isEmpty();
-            assertThat(repository.getFailureCount()).isZero();
-            long id = repository.openDispatch("SMS", "recipient", "hello", repository.getFailureCount());
-            assertThat(id).isEqualTo(1);
-            assertThat(repository.findById(id).dispatchCount()).isEqualTo(1);
+            Dispatch dispatch = recordUnsupportedAttempt(dataSource, repository);
+            assertThat(dispatch.id()).isEqualTo(1);
+            assertThat(dispatch.dispatchCount()).isEqualTo(1);
+            assertThat(dispatch.failureCount()).isZero();
         }
     }
 
@@ -64,13 +70,18 @@ class DispatchMigrationIntegrationTest {
                     """, String.class)).containsExactly("TGT", "CRT");
 
             var repository = new DispatchRepository(jdbc);
-            assertThat(repository.getFailureCount()).isEqualTo(2);
-            long id = repository.openDispatch("PUSH", "new recipient", "hello", repository.getFailureCount());
-            assertThat(id).isEqualTo(26);
-            assertThat(repository.findById(id).dispatchCount()).isEqualTo(41);
-            assertThat(repository.findById(id).failureCount()).isEqualTo(2);
+            Dispatch dispatch = recordUnsupportedAttempt(dataSource, repository);
+            assertThat(dispatch.id()).isEqualTo(26);
+            assertThat(dispatch.dispatchCount()).isEqualTo(41);
+            assertThat(dispatch.failureCount()).isEqualTo(2);
             assertThat(flyway.migrate().migrationsExecuted).isZero();
         }
+    }
+
+    private Dispatch recordUnsupportedAttempt(DriverManagerDataSource dataSource, DispatchRepository repository) {
+        return new TransactionTemplate(new DataSourceTransactionManager(dataSource)).execute(ignored ->
+                repository.saveResult("FAX", "new recipient", "hello", Instant.now(), DispatchStatus.UNKNOWN,
+                        repository.lockStateAndGetFailureCount(), "Unsupported type: FAX"));
     }
 
     private DriverManagerDataSource newDatabase() {

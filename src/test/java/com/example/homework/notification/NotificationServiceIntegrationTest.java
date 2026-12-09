@@ -7,11 +7,20 @@ import com.example.homework.notification.service.NotificationService;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 
@@ -25,6 +34,56 @@ public class NotificationServiceIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private AutowireCapableBeanFactory beanFactory;
+
+    @Test
+    void concurrentAttemptsAcrossServiceInstancesRespectRecipientLimit() throws Exception {
+        NotificationService otherService = beanFactory.createBean(NotificationService.class);
+        CountDownLatch ready = new CountDownLatch(4);
+        CountDownLatch start = new CountDownLatch(1);
+
+        try (var executor = Executors.newFixedThreadPool(4)) {
+            var attempts = new ArrayList<Future<Boolean>>();
+            for (NotificationService instance : List.of(service, otherService, service, otherService)) {
+                attempts.add(executor.submit(() -> {
+                    ready.countDown();
+                    if (!start.await(5, TimeUnit.SECONDS)) {
+                        throw new AssertionError("Concurrent dispatch did not start");
+                    }
+                    try {
+                        return instance.send("SMS", "shared-recipient", "hello").status() == DispatchStatus.SENT;
+                    } catch (RuntimeException failure) {
+                        assertThat(failure).hasMessage(
+                                "Business Rule Violation: User is blacklisted or rate-limited by DB policy.");
+                        return false;
+                    }
+                }));
+            }
+
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            var results = new ArrayList<Boolean>();
+            for (Future<Boolean> attempt : attempts) {
+                results.add(attempt.get(10, TimeUnit.SECONDS));
+            }
+            assertThat(results).containsExactlyInAnyOrder(true, true, true, false);
+        }
+
+        assertThat(service.getHistory()).extracting(Dispatch::dispatchCount).containsExactly(3, 2, 1);
+    }
+
+    @Test
+    void failedInsertRollsBackDispatchAndFailureCounters() throws Exception {
+        String invalidTarget = "error-" + "x".repeat(255);
+        assertThrows(DataIntegrityViolationException.class, () -> service.send("EMAIL", invalidTarget, "hello"));
+
+        assertThat(service.getHistory()).isEmpty();
+        assertThat(jdbcTemplate.queryForObject("select failure_count from dispatch_state where id = 1", Integer.class))
+                .isZero();
+        assertThat(service.send("SMS", "valid-recipient", "hello").dispatchCount()).isEqualTo(1);
+    }
 
     @Test
     public void emailSuccessIsStoredAsSent() throws Exception {

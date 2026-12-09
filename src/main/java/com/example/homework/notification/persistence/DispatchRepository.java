@@ -4,11 +4,13 @@ import com.example.homework.notification.domain.Dispatch;
 import com.example.homework.notification.domain.DispatchStatus;
 
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.List;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Repository
@@ -32,41 +34,38 @@ public class DispatchRepository {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    public int countRecentAttempts(String target) {
-        return jdbcTemplate.queryForObject("""
-                select count(*) from ntf_tx
-                where tgt = ? and crt >= dateadd('minute', -1, current_timestamp)
-                """, Integer.class, target);
+    public int lockStateAndGetFailureCount() {
+        return jdbcTemplate.queryForObject(
+                "select failure_count from dispatch_state where id = 1 for update", Integer.class);
     }
 
-    @Transactional
-    public long openDispatch(String type, String target, String payload, int failureCount) {
-        jdbcTemplate.update("update dispatch_state set dispatch_count = dispatch_count + 1 where id = 1");
+    public int countRecentAttempts(String target, Instant cutoff) {
+        return jdbcTemplate.queryForObject("""
+                select count(*) from ntf_tx
+                where tgt = ? and crt >= ?
+                """, Integer.class, target, Timestamp.from(cutoff));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Dispatch saveResult(String type, String target, String payload, Instant startedAt,
+                               DispatchStatus status, int failureCount, String message) {
+        jdbcTemplate.update("""
+                update dispatch_state set failure_count = ?, dispatch_count = dispatch_count + 1 where id = 1
+                """, failureCount);
         int dispatchCount = jdbcTemplate.queryForObject(
                 "select dispatch_count from dispatch_state where id = 1", Integer.class);
         long id = jdbcTemplate.queryForObject("select next value for ntf_tx_id_seq", Long.class);
-        Timestamp now = new Timestamp(System.currentTimeMillis());
+        String detail = message != null && message.length() > 255 ? message.substring(0, 255) : message;
 
         jdbcTemplate.update("""
                 insert into ntf_tx(id, tp, tgt, pld, st, fc, dc, bl, lm, crt, upd)
                 values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, id, type, target, payload, DispatchStatus.NEW.code(), failureCount, dispatchCount, "N", "START", now, now);
-        return id;
+                """, id, type, target, payload, status.code(), failureCount, dispatchCount,
+                "N", detail, Timestamp.from(startedAt), new Timestamp(System.currentTimeMillis()));
+        return findById(id);
     }
 
-    public int getFailureCount() {
-        return jdbcTemplate.queryForObject("select failure_count from dispatch_state where id = 1", Integer.class);
-    }
-
-    @Transactional
-    public void completeDispatch(long id, DispatchStatus status, int failureCount, String message) {
-        String detail = message != null && message.length() > 255 ? message.substring(0, 255) : message;
-        jdbcTemplate.update("update dispatch_state set failure_count = ? where id = 1", failureCount);
-        jdbcTemplate.update("update ntf_tx set st = ?, fc = ?, lm = ?, upd = ? where id = ?",
-                status.code(), failureCount, detail, new Timestamp(System.currentTimeMillis()), id);
-    }
-
-    public Dispatch findById(long id) {
+    private Dispatch findById(long id) {
         return jdbcTemplate.queryForObject("select * from ntf_tx where id = ?", ROW_MAPPER, id);
     }
 
