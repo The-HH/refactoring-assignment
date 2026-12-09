@@ -1,4 +1,5 @@
 *.md
+!/README.md
 !tests/api/postman/README.md
 !tests/frontend/e2e/README.md
 #*.ps1
