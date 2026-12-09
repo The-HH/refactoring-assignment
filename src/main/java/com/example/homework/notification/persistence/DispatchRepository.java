@@ -39,7 +39,7 @@ public class DispatchRepository {
                 "select failure_count from dispatch_state where id = 1 for update", Integer.class);
     }
 
-    public int countRecentAttempts(String target, Instant cutoff) {
+    public int countAttemptsSince(String target, Instant cutoff) {
         return jdbcTemplate.queryForObject("""
                 select count(*) from ntf_tx
                 where tgt = ? and crt >= ?
@@ -47,7 +47,7 @@ public class DispatchRepository {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public Dispatch saveResult(String type, String target, String payload, Instant startedAt,
+    public Dispatch recordDispatch(String type, String target, String payload, Instant startedAt,
                                DispatchStatus status, int failureCount, String message) {
         jdbcTemplate.update("""
                 update dispatch_state set failure_count = ?, dispatch_count = dispatch_count + 1 where id = 1
@@ -69,7 +69,7 @@ public class DispatchRepository {
         return jdbcTemplate.queryForObject("select * from ntf_tx where id = ?", ROW_MAPPER, id);
     }
 
-    public Dispatch getLatestState() {
+    public Dispatch findLatestDispatch() {
         return jdbcTemplate.query("select * from ntf_tx order by id desc limit 1", ROW_MAPPER)
                 .stream().findFirst().orElse(null);
     }

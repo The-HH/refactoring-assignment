@@ -4,7 +4,7 @@ import com.example.homework.notification.domain.Dispatch;
 
 import java.sql.Timestamp;
 
-public record LegacyNotificationResponse(
+public record DispatchResponse(
         long id,
         String type,
         String target,
@@ -17,8 +17,8 @@ public record LegacyNotificationResponse(
         Timestamp createdAt,
         Timestamp updatedAt
 ) {
-    static LegacyNotificationResponse from(Dispatch dispatch) {
-        return new LegacyNotificationResponse(
+    static DispatchResponse from(Dispatch dispatch) {
+        return new DispatchResponse(
                 dispatch.id(),
                 dispatch.type(),
                 dispatch.target(),

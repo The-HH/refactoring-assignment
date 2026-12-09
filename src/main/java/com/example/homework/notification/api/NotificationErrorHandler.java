@@ -13,7 +13,7 @@ import org.springframework.transaction.TransactionException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice(assignableTypes = LegacyNotificationController.class)
+@RestControllerAdvice(assignableTypes = NotificationController.class)
 class NotificationErrorHandler {
     private static final Logger log = LoggerFactory.getLogger(NotificationErrorHandler.class);
 

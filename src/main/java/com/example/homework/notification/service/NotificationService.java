@@ -71,19 +71,19 @@ public class NotificationService {
     private SendResult sendInTransaction(String originalType, String type, String target, String payload) {
         int failureCount = repository.lockStateAndGetFailureCount();
         Instant startedAt = Instant.ofEpochMilli(System.currentTimeMillis());
-        if (repository.countRecentAttempts(target, startedAt.minusSeconds(60)) >= 3) {
+        if (repository.countAttemptsSince(target, startedAt.minusSeconds(60)) >= 3) {
             throw new DispatchException(Code.RATE_LIMITED, "Recipient has reached the one-minute dispatch limit.");
         }
 
         if (failureCount >= 3) {
-            Dispatch dispatch = repository.saveResult(type, target, payload, startedAt,
+            Dispatch dispatch = repository.recordDispatch(type, target, payload, startedAt,
                     DispatchStatus.REJECTED, failureCount, CIRCUIT_OPEN_MESSAGE);
             return new SendResult(dispatch, new DispatchException(Code.CIRCUIT_OPEN, CIRCUIT_OPEN_MESSAGE));
         }
 
         NotificationChannel channel = channels.get(type);
         if (channel == null) {
-            Dispatch dispatch = repository.saveResult(type, target, payload, startedAt,
+            Dispatch dispatch = repository.recordDispatch(type, target, payload, startedAt,
                     DispatchStatus.UNKNOWN, failureCount, "Unsupported type: " + type);
             return new SendResult(dispatch, new DispatchException(Code.UNSUPPORTED_TYPE, "Unsupported type: " + originalType));
         }
@@ -91,12 +91,12 @@ public class NotificationService {
         try {
             channel.deliver(target, payload);
         } catch (RuntimeException failure) {
-            Dispatch dispatch = repository.saveResult(type, target, payload, startedAt,
+            Dispatch dispatch = repository.recordDispatch(type, target, payload, startedAt,
                     DispatchStatus.FAILED, failureCount + 1, failure.getMessage());
             return new SendResult(dispatch, new DispatchException(Code.DELIVERY_FAILED, failure));
         }
 
-        return new SendResult(repository.saveResult(type, target, payload, startedAt,
+        return new SendResult(repository.recordDispatch(type, target, payload, startedAt,
                 DispatchStatus.SENT, 0, "SENT"), null);
     }
 
@@ -104,8 +104,8 @@ public class NotificationService {
         return repository.getHistory();
     }
 
-    public Dispatch getLatestState() {
-        return repository.getLatestState();
+    public Dispatch findLatestDispatch() {
+        return repository.findLatestDispatch();
     }
 
     private record SendResult(Dispatch dispatch, DispatchException failure) {

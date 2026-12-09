@@ -80,7 +80,7 @@ class DispatchMigrationIntegrationTest {
 
     private Dispatch recordUnsupportedAttempt(DriverManagerDataSource dataSource, DispatchRepository repository) {
         return new TransactionTemplate(new DataSourceTransactionManager(dataSource)).execute(ignored ->
-                repository.saveResult("FAX", "new recipient", "hello", Instant.now(), DispatchStatus.UNKNOWN,
+                repository.recordDispatch("FAX", "new recipient", "hello", Instant.now(), DispatchStatus.UNKNOWN,
                         repository.lockStateAndGetFailureCount(), "Unsupported type: FAX"));
     }
 

@@ -113,7 +113,7 @@ public class NotificationServiceIntegrationTest {
                 () -> service.send("FAX", "ops@example.com", "hello"));
         assertThat(failure).hasMessage("Unsupported type: FAX");
 
-        Dispatch latest = service.getLatestState();
+        Dispatch latest = service.findLatestDispatch();
         assertThat(latest.status()).isEqualTo(DispatchStatus.UNKNOWN);
         assertThat(latest.message()).isEqualTo("Unsupported type: FAX");
     }
@@ -130,7 +130,7 @@ public class NotificationServiceIntegrationTest {
                 () -> service.send("SMS", "ok-user@example.com", "hello"));
         assertThat(failure).hasMessage("Circuit breaker OPEN via database state.");
 
-        Dispatch latest = service.getLatestState();
+        Dispatch latest = service.findLatestDispatch();
         assertThat(latest.status()).isEqualTo(DispatchStatus.REJECTED);
         assertThat(latest.failureCount()).isEqualTo(3);
         assertThat(latest.dispatchCount()).isEqualTo(4);
@@ -144,11 +144,11 @@ public class NotificationServiceIntegrationTest {
                     () -> service.send("EMAIL", failingTarget, "boom"));
             assertThat(failure).hasMessage("SMTP Timeout");
         }
-        assertThat(service.getLatestState().failureCount()).isEqualTo(2);
+        assertThat(service.findLatestDispatch().failureCount()).isEqualTo(2);
 
         service.send("SMS", "ok-user@example.com", "hello");
 
-        Dispatch sent = service.getLatestState();
+        Dispatch sent = service.findLatestDispatch();
         assertThat(sent.status()).isEqualTo(DispatchStatus.SENT);
         assertThat(sent.failureCount()).isZero();
 
@@ -156,7 +156,7 @@ public class NotificationServiceIntegrationTest {
                 () -> service.send("EMAIL", failingTarget, "boom"));
         assertThat(failure).hasMessage("SMTP Timeout");
 
-        Dispatch failed = service.getLatestState();
+        Dispatch failed = service.findLatestDispatch();
         assertThat(failed.status()).isEqualTo(DispatchStatus.FAILED);
         assertThat(failed.failureCount()).isEqualTo(1);
     }

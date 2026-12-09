@@ -13,27 +13,27 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/legacy/notifications")
-public class LegacyNotificationController {
+public class NotificationController {
 
     private final NotificationService service;
 
-    LegacyNotificationController(NotificationService service) {
+    NotificationController(NotificationService service) {
         this.service = service;
     }
 
     @PostMapping("/send")
-    public LegacyNotificationResponse send(@RequestBody LegacyNotificationRequest request) {
-        return LegacyNotificationResponse.from(service.send(request.type(), request.target(), request.payload()));
+    public DispatchResponse send(@RequestBody CreateDispatchRequest request) {
+        return DispatchResponse.from(service.send(request.type(), request.target(), request.payload()));
     }
 
     @GetMapping("/history")
-    public List<LegacyNotificationResponse> history() {
-        return service.getHistory().stream().map(LegacyNotificationResponse::from).toList();
+    public List<DispatchResponse> history() {
+        return service.getHistory().stream().map(DispatchResponse::from).toList();
     }
 
     @GetMapping("/latest")
-    public LegacyNotificationResponse latest() {
-        Dispatch latest = service.getLatestState();
-        return latest == null ? null : LegacyNotificationResponse.from(latest);
+    public DispatchResponse latest() {
+        Dispatch latest = service.findLatestDispatch();
+        return latest == null ? null : DispatchResponse.from(latest);
     }
 }

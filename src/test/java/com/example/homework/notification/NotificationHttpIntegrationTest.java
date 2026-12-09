@@ -22,7 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
         "spring.datasource.url=jdbc:h2:mem:${random.uuid};MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE"
 })
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
-class LegacyNotificationHttpIntegrationTest {
+class NotificationHttpIntegrationTest {
 
     @LocalServerPort
     private int port;
