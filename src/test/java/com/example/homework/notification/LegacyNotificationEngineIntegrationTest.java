@@ -71,6 +71,31 @@ public class LegacyNotificationEngineIntegrationTest {
     assertThat(latest.getDispatchCount()).isEqualTo(4);
   }
 
+  @Test
+  void successfulDeliveryResetsConsecutiveFailureCount() throws Exception {
+    String failingTarget = "error-user@example.com";
+    for (int attempt = 0; attempt < 2; attempt++) {
+      RuntimeException failure = assertThrows(RuntimeException.class,
+          () -> engine.processNotification("EMAIL", failingTarget, "boom"));
+      assertThat(failure).hasMessage("SMTP Timeout");
+    }
+    assertThat(engine.getLatestState().getFailureCount()).isEqualTo(2);
+
+    engine.processNotification("SMS", "ok-user@example.com", "hello");
+
+    LegacyNotificationResponse sent = engine.getLatestState();
+    assertThat(sent.getStatus()).isEqualTo("S");
+    assertThat(sent.getFailureCount()).isZero();
+
+    RuntimeException failure = assertThrows(RuntimeException.class,
+        () -> engine.processNotification("EMAIL", failingTarget, "boom"));
+    assertThat(failure).hasMessage("SMTP Timeout");
+
+    LegacyNotificationResponse failed = engine.getLatestState();
+    assertThat(failed.getStatus()).isEqualTo("E");
+    assertThat(failed.getFailureCount()).isEqualTo(1);
+  }
+
   @ParameterizedTest
   @ValueSource(strings = {"SMS", "PUSH"})
   void supportedChannelStoresSuccessfulDispatch(String type) throws Exception {
