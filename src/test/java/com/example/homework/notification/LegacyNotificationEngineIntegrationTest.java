@@ -1,22 +1,26 @@
 package com.example.homework.notification;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.junit4.SpringJUnit4ClassRunner;
 
-@RunWith(SpringJUnit4ClassRunner.class)
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE,
+    properties = "spring.datasource.url=jdbc:h2:mem:${random.uuid};MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 public class LegacyNotificationEngineIntegrationTest {
 
   @Autowired
   private LegacyNotificationEngine engine;
+
+  @Autowired
+  private JdbcTemplate jdbcTemplate;
 
   @Test
   public void emailSuccessIsStoredAsSent() throws Exception {
@@ -31,26 +35,18 @@ public class LegacyNotificationEngineIntegrationTest {
 
   @Test
   public void blockedTargetFailsBeforeDispatchIsInserted() {
-    try {
-      engine.processNotification("SMS", "blocked-user@example.com", "hello");
-      fail("Expected blocked target to fail");
-    } catch (RuntimeException ex) {
-      assertThat(ex.getMessage()).isEqualTo("Business Rule Violation: User is blacklisted or rate-limited by DB policy.");
-    } catch (Exception ex) {
-      fail("Expected RuntimeException but got: " + ex.getClass().getName());
-    }
+    RuntimeException failure = assertThrows(RuntimeException.class,
+        () -> engine.processNotification("SMS", "blocked-user@example.com", "hello"));
+    assertThat(failure).hasMessage("Business Rule Violation: User is blacklisted or rate-limited by DB policy.");
 
     assertThat(engine.getHistory()).isEmpty();
   }
 
   @Test
   public void unsupportedTypeIsStoredAsUnknown() {
-    try {
-      engine.processNotification("FAX", "ops@example.com", "hello");
-      fail("Expected unsupported type to fail");
-    } catch (Exception ex) {
-      assertThat(ex.getMessage()).isEqualTo("Unsupported type: FAX");
-    }
+    Exception failure = assertThrows(Exception.class,
+        () -> engine.processNotification("FAX", "ops@example.com", "hello"));
+    assertThat(failure).hasMessage("Unsupported type: FAX");
 
     LegacyNotificationResponse latest = engine.getLatestState();
     assertThat(latest.getStatus()).isEqualTo("U");
@@ -60,28 +56,57 @@ public class LegacyNotificationEngineIntegrationTest {
   @Test
   public void threeFailuresOpenCircuitBreakerForNextAttempt() {
     for (int i = 0; i < 3; i++) {
-      try {
-        engine.processNotification("EMAIL", "error-user@example.com", "boom");
-        fail("Expected email failure");
-      } catch (RuntimeException ex) {
-        assertThat(ex.getMessage()).isEqualTo("SMTP Timeout");
-      } catch (Exception ex) {
-        fail("Expected RuntimeException but got: " + ex.getClass().getName());
-      }
+      RuntimeException failure = assertThrows(RuntimeException.class,
+          () -> engine.processNotification("EMAIL", "error-user@example.com", "boom"));
+      assertThat(failure).hasMessage("SMTP Timeout");
     }
 
-    try {
-      engine.processNotification("SMS", "ok-user@example.com", "hello");
-      fail("Expected circuit breaker to reject the request");
-    } catch (RuntimeException ex) {
-      assertThat(ex.getMessage()).isEqualTo("Circuit breaker OPEN via database state.");
-    } catch (Exception ex) {
-      fail("Expected RuntimeException but got: " + ex.getClass().getName());
-    }
+    RuntimeException failure = assertThrows(RuntimeException.class,
+        () -> engine.processNotification("SMS", "ok-user@example.com", "hello"));
+    assertThat(failure).hasMessage("Circuit breaker OPEN via database state.");
 
     LegacyNotificationResponse latest = engine.getLatestState();
     assertThat(latest.getStatus()).isEqualTo("R");
     assertThat(latest.getFailureCount()).isEqualTo(3);
     assertThat(latest.getDispatchCount()).isEqualTo(4);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"SMS", "PUSH"})
+  void supportedChannelStoresSuccessfulDispatch(String type) throws Exception {
+    LegacyNotificationResponse response = engine.processNotification(type, "recipient", "hello");
+
+    assertThat(response.getStatus()).isEqualTo("S");
+    assertThat(engine.getHistory()).extracting(LegacyNotificationResponse::getType).containsExactly(type);
+  }
+
+  @Test
+  void fourthRecentAttemptForSameTargetIsRejectedWithoutInsertingDispatch() throws Exception {
+    String target = "frequent-recipient";
+    for (int attempt = 0; attempt < 3; attempt++) {
+      assertThat(engine.processNotification("SMS", target, "hello").getStatus()).isEqualTo("S");
+    }
+
+    RuntimeException failure = assertThrows(RuntimeException.class,
+        () -> engine.processNotification("SMS", target, "hello"));
+    assertThat(failure).hasMessage("Business Rule Violation: User is blacklisted or rate-limited by DB policy.");
+    assertThat(engine.getHistory()).hasSize(3);
+    assertThat(engine.processNotification("SMS", "another-recipient", "hello").getStatus()).isEqualTo("S");
+  }
+
+  @Test
+  void attemptsOlderThanOneMinuteDoNotCountTowardsRateLimit() throws Exception {
+    String target = "returning-recipient";
+    for (int attempt = 0; attempt < 3; attempt++) {
+      engine.processNotification("SMS", target, "hello");
+    }
+    int agedAttempts = jdbcTemplate.update(
+        "update ntf_tx set crt = dateadd('second', -61, current_timestamp) where tgt = ?", target);
+    assertThat(agedAttempts).isEqualTo(3);
+
+    LegacyNotificationResponse response = engine.processNotification("SMS", target, "hello again");
+
+    assertThat(response.getStatus()).isEqualTo("S");
+    assertThat(engine.getHistory()).hasSize(4);
   }
 }
