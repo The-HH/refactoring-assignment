@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,6 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class NotificationService {
     private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
     private static final String CIRCUIT_OPEN_MESSAGE = "Circuit breaker OPEN via database state.";
+    private static final Pattern BLANK_TARGET = Pattern.compile("\\p{IsWhite_Space}*");
 
     private final DispatchRepository repository;
     private final Map<String, NotificationChannel> channels;
@@ -44,7 +46,7 @@ public class NotificationService {
         String safeTarget = target != null ? target.trim() : null;
         String safePayload = payload != null ? payload : "";
 
-        if (safeTarget == null || safeTarget.isEmpty()) {
+        if (safeTarget == null || BLANK_TARGET.matcher(safeTarget).matches()) {
             throw new DispatchException(Code.INVALID_REQUEST, "Target is mandatory.");
         }
 

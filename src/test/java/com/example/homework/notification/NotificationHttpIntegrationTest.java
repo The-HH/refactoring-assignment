@@ -86,6 +86,9 @@ class NotificationHttpIntegrationTest {
                     {"type":"SMS","target":" "}
                     """), 400, "INVALID_REQUEST");
             assertError(send(client, """
+                    {"type":"SMS","target":"\\u2003\\u00A0\\u0085"}
+                    """), 400, "INVALID_REQUEST");
+            assertError(send(client, """
                     {"type":"SMS","target":"%s"}
                     """.formatted("x".repeat(256))), 400, "INVALID_REQUEST");
             assertError(send(client, """
