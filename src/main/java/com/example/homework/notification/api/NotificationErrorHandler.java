@@ -20,11 +20,9 @@ class NotificationErrorHandler {
     @ExceptionHandler(DispatchException.class)
     ResponseEntity<ErrorResponse> dispatchError(DispatchException failure, HttpServletRequest request) {
         HttpStatus status = switch (failure.code()) {
-            case INVALID_REQUEST, UNSUPPORTED_TYPE -> HttpStatus.BAD_REQUEST;
-            case RECIPIENT_BLOCKED -> HttpStatus.FORBIDDEN;
-            case RATE_LIMITED -> HttpStatus.TOO_MANY_REQUESTS;
-            case DELIVERY_FAILED -> HttpStatus.BAD_GATEWAY;
-            case CIRCUIT_OPEN -> HttpStatus.SERVICE_UNAVAILABLE;
+            case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
+            case RECIPIENT_BLOCKED, RATE_LIMITED, UNSUPPORTED_TYPE, DELIVERY_FAILED, CIRCUIT_OPEN ->
+                    HttpStatus.INTERNAL_SERVER_ERROR;
         };
         String message = switch (failure.code()) {
             case UNSUPPORTED_TYPE -> "Notification type is unsupported.";

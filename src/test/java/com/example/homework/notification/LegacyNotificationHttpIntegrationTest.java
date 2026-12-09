@@ -70,7 +70,7 @@ class LegacyNotificationHttpIntegrationTest {
         try (HttpClient client = HttpClient.newHttpClient()) {
             assertError(send(client, """
                     {"type":"FAX","target":"buyer@example.com","payload":"hello"}
-                    """), 400, "UNSUPPORTED_TYPE");
+                    """), 500, "UNSUPPORTED_TYPE");
 
             JsonNode history = requestJson(client, request("/history").GET().build());
             assertThat(history.size()).isEqualTo(1);
@@ -90,7 +90,7 @@ class LegacyNotificationHttpIntegrationTest {
                     """.formatted("x".repeat(256))), 400, "INVALID_REQUEST");
             assertError(send(client, """
                     {"type":"SMS","target":"blocked-user"}
-                    """), 403, "RECIPIENT_BLOCKED");
+                    """), 500, "RECIPIENT_BLOCKED");
             assertThat(requestJson(client, request("/history").GET().build()).size()).isZero();
         }
     }
@@ -104,7 +104,7 @@ class LegacyNotificationHttpIntegrationTest {
             for (int attempt = 0; attempt < 3; attempt++) {
                 assertThat(send(client, body).statusCode()).isEqualTo(200);
             }
-            assertError(send(client, body), 429, "RATE_LIMITED");
+            assertError(send(client, body), 500, "RATE_LIMITED");
             assertThat(requestJson(client, request("/history").GET().build()).size()).isEqualTo(3);
         }
     }
@@ -115,11 +115,11 @@ class LegacyNotificationHttpIntegrationTest {
             for (int attempt = 0; attempt < 3; attempt++) {
                 assertError(send(client, """
                         {"type":"EMAIL","target":"error-user@example.com"}
-                        """), 502, "DELIVERY_FAILED");
+                        """), 500, "DELIVERY_FAILED");
             }
             assertError(send(client, """
                     {"type":"FAX","target":"another-recipient"}
-                    """), 503, "CIRCUIT_OPEN");
+                    """), 500, "CIRCUIT_OPEN");
             JsonNode history = requestJson(client, request("/history").GET().build());
             assertThat(history.size()).isEqualTo(4);
             assertThat(history.get(0).get("status").asString()).isEqualTo("R");
