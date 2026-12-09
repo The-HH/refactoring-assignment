@@ -3,6 +3,7 @@ package com.example.homework.notification.service;
 public class DispatchException extends RuntimeException {
     public enum Code {
         INVALID_REQUEST,
+        DISPATCH_NOT_FOUND,
         RECIPIENT_BLOCKED,
         RATE_LIMITED,
         UNSUPPORTED_TYPE,

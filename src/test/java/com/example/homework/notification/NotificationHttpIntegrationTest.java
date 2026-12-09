@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -29,6 +30,96 @@ class NotificationHttpIntegrationTest {
 
     @Autowired
     private JsonMapper jsonMapper;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Test
+    void updateReplacesStoredPayloadAndKeepsDispatchOutcome() throws Exception {
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            var response = send(client, """
+                    {"type":"EMAIL","target":"buyer@example.com","payload":"original"}
+                    """);
+            assertThat(response.statusCode()).isEqualTo(200);
+            JsonNode sent = jsonMapper.readTree(response.body());
+            String path = "/" + sent.get("id").asLong();
+
+            var update = request(path).header("Content-Type", "application/json")
+                    .method("PATCH", HttpRequest.BodyPublishers.ofString("""
+                            {"payload":"corrected"}
+                            """)).build();
+            JsonNode updated = requestJson(client, update);
+            assertThat(updated.get("payload").asString()).isEqualTo("corrected");
+            assertThat(updated.get("updatedAt").asLong()).isGreaterThanOrEqualTo(sent.get("updatedAt").asLong());
+            for (String field : new String[]{"id", "type", "target", "status", "createdAt",
+                    "failureCount", "dispatchCount", "blocked", "message"}) {
+                assertThat(updated.get(field)).as(field).isEqualTo(sent.get(field));
+            }
+            assertThat(requestJson(client, request("/latest").GET().build())).isEqualTo(updated);
+            JsonNode history = requestJson(client, request("/history").GET().build());
+            assertThat(history.size()).isEqualTo(1);
+            assertThat(history.get(0)).isEqualTo(updated);
+
+            var missing = request("/999").header("Content-Type", "application/json")
+                    .method("PATCH", update.bodyPublisher().orElseThrow()).build();
+            assertError(client.send(missing, HttpResponse.BodyHandlers.ofString()),
+                    404, "DISPATCH_NOT_FOUND", "/999");
+
+            var invalid = request(path).header("Content-Type", "application/json")
+                    .method("PATCH", HttpRequest.BodyPublishers.ofString("{}")).build();
+            assertError(client.send(invalid, HttpResponse.BodyHandlers.ofString()), 400, "INVALID_REQUEST", path);
+            assertThat(requestJson(client, request("/latest").GET().build())).isEqualTo(updated);
+        }
+    }
+
+    @Test
+    void updateCanClearFailedDispatchPayloadWithoutAffectingOpenCircuit() throws Exception {
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            for (int attempt = 0; attempt < 3; attempt++) {
+                assertError(send(client, """
+                        {"type":"EMAIL","target":"error-user@example.com","payload":"failed payload"}
+                        """), 500, "DELIVERY_FAILED");
+            }
+            JsonNode failed = requestJson(client, request("/latest").GET().build());
+            String path = "/" + failed.get("id").asLong();
+            JsonNode updated = requestJson(client, request(path).header("Content-Type", "application/json")
+                    .method("PATCH", HttpRequest.BodyPublishers.ofString("""
+                            {"payload":""}
+                            """)).build());
+
+            assertThat(updated.get("payload").asString()).isEmpty();
+            assertThat(updated.get("status").asString()).isEqualTo("E");
+            assertThat(updated.get("failureCount").asInt()).isEqualTo(3);
+            assertThat(updated.get("dispatchCount").asInt()).isEqualTo(3);
+            assertThat(requestJson(client, request("/history").GET().build()).size()).isEqualTo(3);
+
+            assertError(send(client, """
+                    {"type":"SMS","target":"another-recipient"}
+                    """), 500, "CIRCUIT_OPEN");
+            JsonNode rejected = requestJson(client, request("/latest").GET().build());
+            assertThat(rejected.get("status").asString()).isEqualTo("R");
+            assertThat(rejected.get("failureCount").asInt()).isEqualTo(3);
+            assertThat(rejected.get("dispatchCount").asInt()).isEqualTo(4);
+        }
+    }
+
+    @Test
+    void databaseBlocklistRejectsExactRecipientUntilRemoved() throws Exception {
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            jdbc.update("insert into blocked_recipient (target) values (?)", "buyer@example.com");
+            String body = """
+                    {"type":"EMAIL","target":" BUYER@Example.com "}
+                    """;
+            assertError(send(client, body), 500, "RECIPIENT_BLOCKED");
+            assertThat(requestJson(client, request("/history").GET().build()).size()).isZero();
+            assertThat(send(client, """
+                    {"type":"EMAIL","target":"other-buyer@example.com"}
+                    """).statusCode()).isEqualTo(200);
+
+            jdbc.update("delete from blocked_recipient where target = ?", "buyer@example.com");
+            assertThat(send(client, body).statusCode()).isEqualTo(200);
+        }
+    }
 
     @Test
     void sendPersistsNotificationExposedByHistoryAndLatestWithEpochMillisTimestamps() throws Exception {
@@ -138,13 +229,17 @@ class NotificationHttpIntegrationTest {
     }
 
     private void assertError(HttpResponse<String> response, int status, String code) {
+        assertError(response, status, code, "/send");
+    }
+
+    private void assertError(HttpResponse<String> response, int status, String code, String path) {
         assertThat(response.statusCode()).isEqualTo(status);
         assertThat(response.headers().firstValue("Content-Type").orElse("")).startsWith("application/json");
         JsonNode error = jsonMapper.readTree(response.body());
         assertThat(error.get("status").asInt()).isEqualTo(status);
         assertThat(error.get("code").asString()).isEqualTo(code);
         assertThat(error.get("message").asString()).isNotBlank();
-        assertThat(error.get("path").asString()).isEqualTo("/api/legacy/notifications/send");
+        assertThat(error.get("path").asString()).isEqualTo("/api/legacy/notifications" + path);
     }
 
     private HttpRequest.Builder request(String path) {

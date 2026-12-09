@@ -21,6 +21,7 @@ class NotificationErrorHandler {
     ResponseEntity<ErrorResponse> dispatchError(DispatchException failure, HttpServletRequest request) {
         HttpStatus status = switch (failure.code()) {
             case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
+            case DISPATCH_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case RECIPIENT_BLOCKED, RATE_LIMITED, UNSUPPORTED_TYPE, DELIVERY_FAILED, CIRCUIT_OPEN ->
                     HttpStatus.INTERNAL_SERVER_ERROR;
         };

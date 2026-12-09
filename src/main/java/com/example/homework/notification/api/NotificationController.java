@@ -6,6 +6,8 @@ import com.example.homework.notification.service.NotificationService;
 import java.util.List;
 
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -24,6 +26,11 @@ public class NotificationController {
     @PostMapping("/send")
     public DispatchResponse send(@RequestBody CreateDispatchRequest request) {
         return DispatchResponse.from(service.send(request.type(), request.target(), request.payload()));
+    }
+
+    @PatchMapping("/{id}")
+    public DispatchResponse update(@PathVariable("id") long id, @RequestBody UpdateDispatchRequest request) {
+        return DispatchResponse.from(service.updatePayload(id, request.payload()));
     }
 
     @GetMapping("/history")
