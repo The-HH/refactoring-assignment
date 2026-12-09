@@ -1,0 +1,26 @@
+*.md
+!tests/api/postman/README.md
+!tests/frontend/e2e/README.md
+#*.ps1
+
+# Ignore IntelliJ IDEA project files.
+.idea/
+
+/.codex/
+/.agents/
+/.playwright-mcp/
+
+# Local configuration and generated build output.
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+target/
+.angular/
+coverage/
+*.log
+
+# Local H2 database files (keep schema.sql and data.sql tracked).
+*.mv.db
+*.trace.db
