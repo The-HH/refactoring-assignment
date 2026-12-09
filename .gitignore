@@ -1,5 +1,7 @@
 *.md
 !/README.md
+!/REFACTORING_OVERVIEW.md
+!/ASSIGNMENT.md
 !tests/api/postman/README.md
 !tests/frontend/e2e/README.md
 #*.ps1
