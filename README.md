@@ -76,3 +76,27 @@ These are not required for the core task, but they can earn additional credit if
 
 - adding a update endpoint for notifications
 - introducing a proper blacklist functionality to enforcement flow for blocked recipients
+
+## Database migrations
+
+Spring Boot runs Flyway on startup. An empty H2 database applies both
+`V1__create_notification_history.sql` and `V2__initialize_dispatch_state.sql`.
+The default in-memory H2 database loses its contents when the JVM exits and
+starts empty on the next launch.
+
+For an existing H2 database created by the legacy initializer:
+
+1. Stop the old application and point the migration at a copy of the database first.
+2. Inspect the existing schema, for example with H2's `SCRIPT NODATA`. Compare
+   the `NTF_TX` columns, data types, nullability, and primary key with
+   [V1](src/main/resources/db/migration/V1__create_notification_history.sql).
+3. If the schema matches and Flyway has no history for it, explicitly register
+   version 1 with the Flyway CLI. Supply the intended database URL and credentials
+   through Flyway configuration or environment variables, then run
+   `flyway -baselineVersion=1 baseline`.
+4. Start the new application with the same database. V2 keeps the existing rows,
+   installs the recipient/time index, seeds the global counts from history,
+   and starts the ID sequence above the largest existing ID.
+
+Automatic baselining is disabled by default. This ensures application startup
+requires an explicit baseline for an existing schema with no Flyway history.

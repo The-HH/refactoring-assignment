@@ -5,7 +5,7 @@ spring:
     password: ""
   sql:
     init:
-      schema-locations: classpath:schema.sql
+      mode: never
   jackson:
     datatype:
       datetime:

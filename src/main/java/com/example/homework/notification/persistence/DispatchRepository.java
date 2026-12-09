@@ -9,6 +9,7 @@ import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class DispatchRepository {
@@ -38,9 +39,12 @@ public class DispatchRepository {
                 """, Integer.class, target);
     }
 
+    @Transactional
     public long openDispatch(String type, String target, String payload, int failureCount) {
-        long id = jdbcTemplate.queryForObject("select coalesce(max(id), 0) from ntf_tx", Long.class) + 1;
-        int dispatchCount = jdbcTemplate.queryForObject("select coalesce(max(dc), 0) from ntf_tx", Integer.class) + 1;
+        jdbcTemplate.update("update dispatch_state set dispatch_count = dispatch_count + 1 where id = 1");
+        int dispatchCount = jdbcTemplate.queryForObject(
+                "select dispatch_count from dispatch_state where id = 1", Integer.class);
+        long id = jdbcTemplate.queryForObject("select next value for ntf_tx_id_seq", Long.class);
         Timestamp now = new Timestamp(System.currentTimeMillis());
 
         jdbcTemplate.update("""
@@ -51,12 +55,13 @@ public class DispatchRepository {
     }
 
     public int getFailureCount() {
-        return jdbcTemplate.queryForList("select fc from ntf_tx order by id desc limit 1", Integer.class)
-                .stream().findFirst().orElse(0);
+        return jdbcTemplate.queryForObject("select failure_count from dispatch_state where id = 1", Integer.class);
     }
 
+    @Transactional
     public void completeDispatch(long id, DispatchStatus status, int failureCount, String message) {
         String detail = message != null && message.length() > 255 ? message.substring(0, 255) : message;
+        jdbcTemplate.update("update dispatch_state set failure_count = ? where id = 1", failureCount);
         jdbcTemplate.update("update ntf_tx set st = ?, fc = ?, lm = ?, upd = ? where id = ?",
                 status.code(), failureCount, detail, new Timestamp(System.currentTimeMillis()), id);
     }
