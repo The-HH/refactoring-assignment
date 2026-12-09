@@ -9,6 +9,5 @@ public class EmailChannel implements NotificationChannel {
         if (target.contains("error")) {
             throw new RuntimeException("SMTP Timeout");
         }
-        System.out.println("[EMAIL] " + target + " -> " + payload);
     }
 }

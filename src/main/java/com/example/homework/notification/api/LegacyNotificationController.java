@@ -22,7 +22,7 @@ public class LegacyNotificationController {
     }
 
     @PostMapping("/send")
-    public LegacyNotificationResponse send(@RequestBody LegacyNotificationRequest request) throws Exception {
+    public LegacyNotificationResponse send(@RequestBody LegacyNotificationRequest request) {
         return LegacyNotificationResponse.from(service.send(request.type(), request.target(), request.payload()));
     }
 

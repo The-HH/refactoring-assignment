@@ -6,6 +6,6 @@ import org.springframework.stereotype.Component;
 public class PushChannel implements NotificationChannel {
     @Override
     public void deliver(String target, String payload) {
-        System.out.println("[PUSH] " + target + " -> " + payload);
+        // Simulates successful delivery.
     }
 }

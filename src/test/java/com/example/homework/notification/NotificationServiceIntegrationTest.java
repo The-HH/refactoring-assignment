@@ -2,6 +2,8 @@ package com.example.homework.notification;
 
 import com.example.homework.notification.domain.Dispatch;
 import com.example.homework.notification.domain.DispatchStatus;
+import com.example.homework.notification.service.DispatchException;
+import com.example.homework.notification.service.DispatchException.Code;
 import com.example.homework.notification.service.NotificationService;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,9 +56,8 @@ public class NotificationServiceIntegrationTest {
                     }
                     try {
                         return instance.send("SMS", "shared-recipient", "hello").status() == DispatchStatus.SENT;
-                    } catch (RuntimeException failure) {
-                        assertThat(failure).hasMessage(
-                                "Business Rule Violation: User is blacklisted or rate-limited by DB policy.");
+                    } catch (DispatchException failure) {
+                        assertThat(failure.code()).isEqualTo(Code.RATE_LIMITED);
                         return false;
                     }
                 }));
@@ -76,7 +77,8 @@ public class NotificationServiceIntegrationTest {
 
     @Test
     void failedInsertRollsBackDispatchAndFailureCounters() throws Exception {
-        String invalidTarget = "error-" + "x".repeat(255);
+        String invalidTarget = "error-write@example.com";
+        jdbcTemplate.execute("alter table ntf_tx add check (tgt <> 'error-write@example.com')");
         assertThrows(DataIntegrityViolationException.class, () -> service.send("EMAIL", invalidTarget, "hello"));
 
         assertThat(service.getHistory()).isEmpty();
@@ -98,9 +100,9 @@ public class NotificationServiceIntegrationTest {
 
     @Test
     public void blockedTargetFailsBeforeDispatchIsInserted() {
-        RuntimeException failure = assertThrows(RuntimeException.class,
+        DispatchException failure = assertThrows(DispatchException.class,
                 () -> service.send("SMS", "blocked-user@example.com", "hello"));
-        assertThat(failure).hasMessage("Business Rule Violation: User is blacklisted or rate-limited by DB policy.");
+        assertThat(failure.code()).isEqualTo(Code.RECIPIENT_BLOCKED);
 
         assertThat(service.getHistory()).isEmpty();
     }
@@ -175,9 +177,9 @@ public class NotificationServiceIntegrationTest {
             assertThat(service.send("SMS", target, "hello").status()).isEqualTo(DispatchStatus.SENT);
         }
 
-        RuntimeException failure = assertThrows(RuntimeException.class,
+        DispatchException failure = assertThrows(DispatchException.class,
                 () -> service.send("SMS", target, "hello"));
-        assertThat(failure).hasMessage("Business Rule Violation: User is blacklisted or rate-limited by DB policy.");
+        assertThat(failure.code()).isEqualTo(Code.RATE_LIMITED);
         assertThat(service.getHistory()).hasSize(3);
         assertThat(service.send("SMS", "another-recipient", "hello").status()).isEqualTo(DispatchStatus.SENT);
     }

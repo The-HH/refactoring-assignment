@@ -7,11 +7,15 @@ import com.example.homework.notification.channel.SmsChannel;
 import com.example.homework.notification.domain.Dispatch;
 import com.example.homework.notification.domain.DispatchStatus;
 import com.example.homework.notification.persistence.DispatchRepository;
+import com.example.homework.notification.service.DispatchException.Code;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -19,8 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class NotificationService {
-    private static final String RECIPIENT_POLICY_MESSAGE =
-            "Business Rule Violation: User is blacklisted or rate-limited by DB policy.";
+    private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
     private static final String CIRCUIT_OPEN_MESSAGE = "Circuit breaker OPEN via database state.";
 
     private final DispatchRepository repository;
@@ -36,44 +39,53 @@ public class NotificationService {
         this.transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
-    public Dispatch send(String type, String target, String payload) throws Exception {
-        String safeType = type != null ? type.trim().toUpperCase() : "";
+    public Dispatch send(String type, String target, String payload) {
+        String safeType = type != null ? type.trim().toUpperCase(Locale.ROOT) : "";
         String safeTarget = target != null ? target.trim() : null;
         String safePayload = payload != null ? payload : "";
 
         if (safeTarget == null || safeTarget.isEmpty()) {
-            throw new IllegalArgumentException("Target is mandatory.");
+            throw new DispatchException(Code.INVALID_REQUEST, "Target is mandatory.");
         }
 
-        if (safeTarget.toLowerCase().contains("blocked")) {
-            throw new RuntimeException(RECIPIENT_POLICY_MESSAGE);
+        if (safeTarget.length() > 255) {
+            throw new DispatchException(Code.INVALID_REQUEST, "Target must be at most 255 characters.");
+        }
+        if (safeType.length() > 32) {
+            throw new DispatchException(Code.INVALID_REQUEST, "Type must be at most 32 characters.");
+        }
+        if (safeTarget.toLowerCase(Locale.ROOT).contains("blocked")) {
+            throw new DispatchException(Code.RECIPIENT_BLOCKED, "Recipient is blocked.");
         }
 
         SendResult result = transaction.execute(ignored -> sendInTransaction(type, safeType, safeTarget, safePayload));
+        Dispatch dispatch = result.dispatch();
+        String channel = channels.containsKey(dispatch.type()) ? dispatch.type() : "UNKNOWN";
+        log.info("Dispatch id={} channel={} outcome={}", dispatch.id(), channel, dispatch.status());
         if (result.failure() != null) {
             throw result.failure();
         }
-        return result.dispatch();
+        return dispatch;
     }
 
     private SendResult sendInTransaction(String originalType, String type, String target, String payload) {
         int failureCount = repository.lockStateAndGetFailureCount();
         Instant startedAt = Instant.ofEpochMilli(System.currentTimeMillis());
         if (repository.countRecentAttempts(target, startedAt.minusSeconds(60)) >= 3) {
-            throw new RuntimeException(RECIPIENT_POLICY_MESSAGE);
+            throw new DispatchException(Code.RATE_LIMITED, "Recipient has reached the one-minute dispatch limit.");
         }
 
         if (failureCount >= 3) {
             Dispatch dispatch = repository.saveResult(type, target, payload, startedAt,
                     DispatchStatus.REJECTED, failureCount, CIRCUIT_OPEN_MESSAGE);
-            return new SendResult(dispatch, new RuntimeException(CIRCUIT_OPEN_MESSAGE));
+            return new SendResult(dispatch, new DispatchException(Code.CIRCUIT_OPEN, CIRCUIT_OPEN_MESSAGE));
         }
 
         NotificationChannel channel = channels.get(type);
         if (channel == null) {
             Dispatch dispatch = repository.saveResult(type, target, payload, startedAt,
                     DispatchStatus.UNKNOWN, failureCount, "Unsupported type: " + type);
-            return new SendResult(dispatch, new Exception("Unsupported type: " + originalType));
+            return new SendResult(dispatch, new DispatchException(Code.UNSUPPORTED_TYPE, "Unsupported type: " + originalType));
         }
 
         try {
@@ -81,7 +93,7 @@ public class NotificationService {
         } catch (RuntimeException failure) {
             Dispatch dispatch = repository.saveResult(type, target, payload, startedAt,
                     DispatchStatus.FAILED, failureCount + 1, failure.getMessage());
-            return new SendResult(dispatch, failure);
+            return new SendResult(dispatch, new DispatchException(Code.DELIVERY_FAILED, failure));
         }
 
         return new SendResult(repository.saveResult(type, target, payload, startedAt,
@@ -96,6 +108,6 @@ public class NotificationService {
         return repository.getLatestState();
     }
 
-    private record SendResult(Dispatch dispatch, Exception failure) {
+    private record SendResult(Dispatch dispatch, DispatchException failure) {
     }
 }

@@ -68,18 +68,80 @@ class LegacyNotificationHttpIntegrationTest {
     @Test
     void unsupportedAttemptRemainsInHistoryAfterHttpError() throws Exception {
         try (HttpClient client = HttpClient.newHttpClient()) {
-            HttpResponse<String> rejected = client.send(request("/send")
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString("""
-                            {"type":"FAX","target":"buyer@example.com","payload":"hello"}
-                            """))
-                    .build(), HttpResponse.BodyHandlers.ofString());
-            assertThat(rejected.statusCode()).isEqualTo(500);
+            assertError(send(client, """
+                    {"type":"FAX","target":"buyer@example.com","payload":"hello"}
+                    """), 400, "UNSUPPORTED_TYPE");
 
             JsonNode history = requestJson(client, request("/history").GET().build());
             assertThat(history.size()).isEqualTo(1);
             assertThat(history.get(0).get("status").asString()).isEqualTo("U");
         }
+    }
+
+    @Test
+    void invalidAndBlockedRequestsDoNotCreateHistory() throws Exception {
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            assertError(send(client, "{"), 400, "INVALID_REQUEST");
+            assertError(send(client, """
+                    {"type":"SMS","target":" "}
+                    """), 400, "INVALID_REQUEST");
+            assertError(send(client, """
+                    {"type":"SMS","target":"%s"}
+                    """.formatted("x".repeat(256))), 400, "INVALID_REQUEST");
+            assertError(send(client, """
+                    {"type":"SMS","target":"blocked-user"}
+                    """), 403, "RECIPIENT_BLOCKED");
+            assertThat(requestJson(client, request("/history").GET().build()).size()).isZero();
+        }
+    }
+
+    @Test
+    void fourthRecentAttemptReturnsRateLimitWithoutRecordingIt() throws Exception {
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            String body = """
+                    {"type":"SMS","target":"frequent-recipient"}
+                    """;
+            for (int attempt = 0; attempt < 3; attempt++) {
+                assertThat(send(client, body).statusCode()).isEqualTo(200);
+            }
+            assertError(send(client, body), 429, "RATE_LIMITED");
+            assertThat(requestJson(client, request("/history").GET().build()).size()).isEqualTo(3);
+        }
+    }
+
+    @Test
+    void deliveryFailuresAndOpenCircuitReturnDistinctErrorsAndRemainInHistory() throws Exception {
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            for (int attempt = 0; attempt < 3; attempt++) {
+                assertError(send(client, """
+                        {"type":"EMAIL","target":"error-user@example.com"}
+                        """), 502, "DELIVERY_FAILED");
+            }
+            assertError(send(client, """
+                    {"type":"FAX","target":"another-recipient"}
+                    """), 503, "CIRCUIT_OPEN");
+            JsonNode history = requestJson(client, request("/history").GET().build());
+            assertThat(history.size()).isEqualTo(4);
+            assertThat(history.get(0).get("status").asString()).isEqualTo("R");
+            assertThat(history.get(1).get("status").asString()).isEqualTo("E");
+        }
+    }
+
+    private HttpResponse<String> send(HttpClient client, String body) throws IOException, InterruptedException {
+        return client.send(request("/send")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private void assertError(HttpResponse<String> response, int status, String code) {
+        assertThat(response.statusCode()).isEqualTo(status);
+        assertThat(response.headers().firstValue("Content-Type").orElse("")).startsWith("application/json");
+        JsonNode error = jsonMapper.readTree(response.body());
+        assertThat(error.get("status").asInt()).isEqualTo(status);
+        assertThat(error.get("code").asString()).isEqualTo(code);
+        assertThat(error.get("message").asString()).isNotBlank();
+        assertThat(error.get("path").asString()).isEqualTo("/api/legacy/notifications/send");
     }
 
     private HttpRequest.Builder request(String path) {

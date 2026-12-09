@@ -6,6 +6,6 @@ import org.springframework.stereotype.Component;
 public class SmsChannel implements NotificationChannel {
     @Override
     public void deliver(String target, String payload) {
-        System.out.println("[SMS] " + target + " -> " + payload);
+        // Simulates successful delivery.
     }
 }
