@@ -1,0 +1,1956 @@
+{
+  "info": {
+    "_postman_id": "0012013d-f400-4a68-9388-73fd14e961f9",
+    "name": "refactoring-assignment",
+    "description": "Notification Dispatch Service HTTP regression baseline. Start an isolated instance with an empty H2 database and set notification_base_url. Run the entire collection in order with one iteration and no delays. The failure folder runs last because it opens the global circuit breaker. Restart the application with a fresh in-memory database before rerunning. The HTTP statuses, paths, response fields, timestamps and status codes describe the current legacy contract. Review intentional contract changes after refactoring.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "createdAt": "2026-12-09T07:09:20.000Z",
+    "updatedAt": "2026-12-09T10:41:33.000Z",
+    "lastUpdatedBy": "7791156",
+    "uid": "7791156-0012013d-f400-4a68-9388-73fd14e961f9"
+  },
+  "item": [
+    {
+      "name": "Dispatch, policy and HTTP contract",
+      "item": [
+        {
+          "name": "Send EMAIL and capture stored response",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"run_prefix\", \"pm-\" + pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 and JSON\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "const dispatchSchema = {",
+                  "  type: \"object\",",
+                  "  required: [\"id\", \"type\", \"target\", \"payload\", \"status\", \"failureCount\", \"dispatchCount\", \"blocked\", \"message\", \"createdAt\", \"updatedAt\"],",
+                  "  properties: {",
+                  "    id: {type: \"integer\", minimum: 1},",
+                  "    type: {type: \"string\"},",
+                  "    target: {type: \"string\"},",
+                  "    payload: {type: \"string\"},",
+                  "    status: {enum: [\"N\", \"S\", \"U\", \"E\", \"R\"]},",
+                  "    failureCount: {type: \"integer\", minimum: 0},",
+                  "    dispatchCount: {type: \"integer\", minimum: 1},",
+                  "    blocked: {enum: [\"Y\", \"N\"]},",
+                  "    message: {type: \"string\"},",
+                  "    createdAt: {type: \"integer\", minimum: 1000000000000},",
+                  "    updatedAt: {type: \"integer\", minimum: 1000000000000}",
+                  "  }",
+                  "};",
+                  "pm.test(\"Dispatch response matches legacy schema\", () => {",
+                  "  pm.response.to.have.jsonSchema(dispatchSchema);",
+                  "  pm.expect(response.updatedAt).to.be.at.least(response.createdAt);",
+                  "});",
+                  "pm.test(\"Dispatch reflects expected outcome\", () => {",
+                  "  pm.expect(response).to.include({type: \"EMAIL\", target: pm.variables.get(\"run_prefix\") + \"-email\", payload: \"postman baseline\", status: \"S\", failureCount: 0, blocked: \"N\"});",
+                  "});",
+                  "pm.variables.set(\"sent_email\", JSON.stringify(response));"
+                ]
+              }
+            }
+          ],
+          "id": "36103513-6755-4317-afca-d9d052755fb3",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \" email \",\n  \"target\": \"{{run_prefix}}-email\",\n  \"payload\": \"postman baseline\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/send",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "send"
+              ]
+            },
+            "description": "Start here in Collection Runner to generate fresh recipient IDs."
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-36103513-6755-4317-afca-d9d052755fb3"
+        },
+        {
+          "name": "Latest matches sent EMAIL",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 and JSON\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "const dispatchSchema = {",
+                  "  type: \"object\",",
+                  "  required: [\"id\", \"type\", \"target\", \"payload\", \"status\", \"failureCount\", \"dispatchCount\", \"blocked\", \"message\", \"createdAt\", \"updatedAt\"],",
+                  "  properties: {",
+                  "    id: {type: \"integer\", minimum: 1},",
+                  "    type: {type: \"string\"},",
+                  "    target: {type: \"string\"},",
+                  "    payload: {type: \"string\"},",
+                  "    status: {enum: [\"N\", \"S\", \"U\", \"E\", \"R\"]},",
+                  "    failureCount: {type: \"integer\", minimum: 0},",
+                  "    dispatchCount: {type: \"integer\", minimum: 1},",
+                  "    blocked: {enum: [\"Y\", \"N\"]},",
+                  "    message: {type: \"string\"},",
+                  "    createdAt: {type: \"integer\", minimum: 1000000000000},",
+                  "    updatedAt: {type: \"integer\", minimum: 1000000000000}",
+                  "  }",
+                  "};",
+                  "pm.test(\"Dispatch response matches legacy schema\", () => {",
+                  "  pm.response.to.have.jsonSchema(dispatchSchema);",
+                  "  pm.expect(response.updatedAt).to.be.at.least(response.createdAt);",
+                  "});",
+                  "pm.test(\"Latest dispatch remains the expected record\", () => {",
+                  "  pm.expect(response).to.deep.equal(JSON.parse(pm.variables.get(\"sent_email\")));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "7c8b2fb9-7812-4435-b64e-18a785a86559",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/latest",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "latest"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-7c8b2fb9-7812-4435-b64e-18a785a86559"
+        },
+        {
+          "name": "Send SMS",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 and JSON\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "const dispatchSchema = {",
+                  "  type: \"object\",",
+                  "  required: [\"id\", \"type\", \"target\", \"payload\", \"status\", \"failureCount\", \"dispatchCount\", \"blocked\", \"message\", \"createdAt\", \"updatedAt\"],",
+                  "  properties: {",
+                  "    id: {type: \"integer\", minimum: 1},",
+                  "    type: {type: \"string\"},",
+                  "    target: {type: \"string\"},",
+                  "    payload: {type: \"string\"},",
+                  "    status: {enum: [\"N\", \"S\", \"U\", \"E\", \"R\"]},",
+                  "    failureCount: {type: \"integer\", minimum: 0},",
+                  "    dispatchCount: {type: \"integer\", minimum: 1},",
+                  "    blocked: {enum: [\"Y\", \"N\"]},",
+                  "    message: {type: \"string\"},",
+                  "    createdAt: {type: \"integer\", minimum: 1000000000000},",
+                  "    updatedAt: {type: \"integer\", minimum: 1000000000000}",
+                  "  }",
+                  "};",
+                  "pm.test(\"Dispatch response matches legacy schema\", () => {",
+                  "  pm.response.to.have.jsonSchema(dispatchSchema);",
+                  "  pm.expect(response.updatedAt).to.be.at.least(response.createdAt);",
+                  "});",
+                  "pm.test(\"Dispatch reflects expected outcome\", () => {",
+                  "  pm.expect(response).to.include({type: \"SMS\", target: pm.variables.get(\"run_prefix\") + \"-sms\", payload: \"postman baseline\", status: \"S\", failureCount: 0, blocked: \"N\"});",
+                  "});",
+                  "pm.variables.set(\"sent_sms\", JSON.stringify(response));"
+                ]
+              }
+            }
+          ],
+          "id": "ffcae388-19ba-43ce-94df-6ec42caeca5f",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"SMS\",\n  \"target\": \"{{run_prefix}}-sms\",\n  \"payload\": \"postman baseline\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/send",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "send"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-ffcae388-19ba-43ce-94df-6ec42caeca5f"
+        },
+        {
+          "name": "Send PUSH",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 and JSON\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "const dispatchSchema = {",
+                  "  type: \"object\",",
+                  "  required: [\"id\", \"type\", \"target\", \"payload\", \"status\", \"failureCount\", \"dispatchCount\", \"blocked\", \"message\", \"createdAt\", \"updatedAt\"],",
+                  "  properties: {",
+                  "    id: {type: \"integer\", minimum: 1},",
+                  "    type: {type: \"string\"},",
+                  "    target: {type: \"string\"},",
+                  "    payload: {type: \"string\"},",
+                  "    status: {enum: [\"N\", \"S\", \"U\", \"E\", \"R\"]},",
+                  "    failureCount: {type: \"integer\", minimum: 0},",
+                  "    dispatchCount: {type: \"integer\", minimum: 1},",
+                  "    blocked: {enum: [\"Y\", \"N\"]},",
+                  "    message: {type: \"string\"},",
+                  "    createdAt: {type: \"integer\", minimum: 1000000000000},",
+                  "    updatedAt: {type: \"integer\", minimum: 1000000000000}",
+                  "  }",
+                  "};",
+                  "pm.test(\"Dispatch response matches legacy schema\", () => {",
+                  "  pm.response.to.have.jsonSchema(dispatchSchema);",
+                  "  pm.expect(response.updatedAt).to.be.at.least(response.createdAt);",
+                  "});",
+                  "pm.test(\"Dispatch reflects expected outcome\", () => {",
+                  "  pm.expect(response).to.include({type: \"PUSH\", target: pm.variables.get(\"run_prefix\") + \"-push\", payload: \"postman baseline\", status: \"S\", failureCount: 0, blocked: \"N\"});",
+                  "});",
+                  "pm.variables.set(\"sent_push\", JSON.stringify(response));"
+                ]
+              }
+            }
+          ],
+          "id": "4a9b2056-80f4-48c6-acab-4a33e9a9baa4",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"PUSH\",\n  \"target\": \"{{run_prefix}}-push\",\n  \"payload\": \"postman baseline\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/send",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "send"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-4a9b2056-80f4-48c6-acab-4a33e9a9baa4"
+        },
+        {
+          "name": "Reject blocked recipient",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 500 and JSON\", () => {",
+                  "  pm.response.to.have.status(500);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "pm.test(\"Legacy error response identifies status and route\", () => {",
+                  "  pm.expect(response).to.include({status: 500, path: \"/api/legacy/notifications/send\"});",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "0e8a761c-09f3-4c55-b7da-26f2ef099cc1",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"SMS\",\n  \"target\": \"{{run_prefix}}-BLOCKED\",\n  \"payload\": \"postman baseline\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/send",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "send"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-0e8a761c-09f3-4c55-b7da-26f2ef099cc1"
+        },
+        {
+          "name": "Blocked attempt leaves latest unchanged",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 and JSON\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "const dispatchSchema = {",
+                  "  type: \"object\",",
+                  "  required: [\"id\", \"type\", \"target\", \"payload\", \"status\", \"failureCount\", \"dispatchCount\", \"blocked\", \"message\", \"createdAt\", \"updatedAt\"],",
+                  "  properties: {",
+                  "    id: {type: \"integer\", minimum: 1},",
+                  "    type: {type: \"string\"},",
+                  "    target: {type: \"string\"},",
+                  "    payload: {type: \"string\"},",
+                  "    status: {enum: [\"N\", \"S\", \"U\", \"E\", \"R\"]},",
+                  "    failureCount: {type: \"integer\", minimum: 0},",
+                  "    dispatchCount: {type: \"integer\", minimum: 1},",
+                  "    blocked: {enum: [\"Y\", \"N\"]},",
+                  "    message: {type: \"string\"},",
+                  "    createdAt: {type: \"integer\", minimum: 1000000000000},",
+                  "    updatedAt: {type: \"integer\", minimum: 1000000000000}",
+                  "  }",
+                  "};",
+                  "pm.test(\"Dispatch response matches legacy schema\", () => {",
+                  "  pm.response.to.have.jsonSchema(dispatchSchema);",
+                  "  pm.expect(response.updatedAt).to.be.at.least(response.createdAt);",
+                  "});",
+                  "pm.test(\"Latest dispatch remains the expected record\", () => {",
+                  "  pm.expect(response).to.deep.equal(JSON.parse(pm.variables.get(\"sent_push\")));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "694993e6-9031-4a6b-a1ad-b7a2813fd155",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/latest",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "latest"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-694993e6-9031-4a6b-a1ad-b7a2813fd155"
+        },
+        {
+          "name": "Reject unsupported FAX",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 500 and JSON\", () => {",
+                  "  pm.response.to.have.status(500);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "pm.test(\"Legacy error response identifies status and route\", () => {",
+                  "  pm.expect(response).to.include({status: 500, path: \"/api/legacy/notifications/send\"});",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "2d259c15-4d7e-466f-8dbb-1f9b1a60855b",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"FAX\",\n  \"target\": \"{{run_prefix}}-fax\",\n  \"payload\": \"postman baseline\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/send",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "send"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-2d259c15-4d7e-466f-8dbb-1f9b1a60855b"
+        },
+        {
+          "name": "Unsupported FAX is persisted",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 and JSON\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "const dispatchSchema = {",
+                  "  type: \"object\",",
+                  "  required: [\"id\", \"type\", \"target\", \"payload\", \"status\", \"failureCount\", \"dispatchCount\", \"blocked\", \"message\", \"createdAt\", \"updatedAt\"],",
+                  "  properties: {",
+                  "    id: {type: \"integer\", minimum: 1},",
+                  "    type: {type: \"string\"},",
+                  "    target: {type: \"string\"},",
+                  "    payload: {type: \"string\"},",
+                  "    status: {enum: [\"N\", \"S\", \"U\", \"E\", \"R\"]},",
+                  "    failureCount: {type: \"integer\", minimum: 0},",
+                  "    dispatchCount: {type: \"integer\", minimum: 1},",
+                  "    blocked: {enum: [\"Y\", \"N\"]},",
+                  "    message: {type: \"string\"},",
+                  "    createdAt: {type: \"integer\", minimum: 1000000000000},",
+                  "    updatedAt: {type: \"integer\", minimum: 1000000000000}",
+                  "  }",
+                  "};",
+                  "pm.test(\"Dispatch response matches legacy schema\", () => {",
+                  "  pm.response.to.have.jsonSchema(dispatchSchema);",
+                  "  pm.expect(response.updatedAt).to.be.at.least(response.createdAt);",
+                  "});",
+                  "pm.test(\"Dispatch reflects expected outcome\", () => {",
+                  "  pm.expect(response).to.include({type: \"FAX\", target: pm.variables.get(\"run_prefix\") + \"-fax\", status: \"U\", failureCount: 0, message: \"Unsupported type: FAX\"});",
+                  "});",
+                  "pm.variables.set(\"unsupported\", JSON.stringify(response));"
+                ]
+              }
+            }
+          ],
+          "id": "4387f5f5-d3e1-4d2a-b216-a4e456e50507",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/latest",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "latest"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-4387f5f5-d3e1-4d2a-b216-a4e456e50507"
+        },
+        {
+          "name": "Rate limit admits attempt 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 and JSON\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "const dispatchSchema = {",
+                  "  type: \"object\",",
+                  "  required: [\"id\", \"type\", \"target\", \"payload\", \"status\", \"failureCount\", \"dispatchCount\", \"blocked\", \"message\", \"createdAt\", \"updatedAt\"],",
+                  "  properties: {",
+                  "    id: {type: \"integer\", minimum: 1},",
+                  "    type: {type: \"string\"},",
+                  "    target: {type: \"string\"},",
+                  "    payload: {type: \"string\"},",
+                  "    status: {enum: [\"N\", \"S\", \"U\", \"E\", \"R\"]},",
+                  "    failureCount: {type: \"integer\", minimum: 0},",
+                  "    dispatchCount: {type: \"integer\", minimum: 1},",
+                  "    blocked: {enum: [\"Y\", \"N\"]},",
+                  "    message: {type: \"string\"},",
+                  "    createdAt: {type: \"integer\", minimum: 1000000000000},",
+                  "    updatedAt: {type: \"integer\", minimum: 1000000000000}",
+                  "  }",
+                  "};",
+                  "pm.test(\"Dispatch response matches legacy schema\", () => {",
+                  "  pm.response.to.have.jsonSchema(dispatchSchema);",
+                  "  pm.expect(response.updatedAt).to.be.at.least(response.createdAt);",
+                  "});",
+                  "pm.test(\"Dispatch reflects expected outcome\", () => {",
+                  "  pm.expect(response).to.include({type: \"SMS\", target: pm.variables.get(\"run_prefix\") + \"-rate\", payload: \"rate attempt 1\", status: \"S\", failureCount: 0, blocked: \"N\"});",
+                  "});",
+                  "pm.variables.set(\"rate_1\", JSON.stringify(response));"
+                ]
+              }
+            }
+          ],
+          "id": "4d63c528-0046-4ae1-ae8c-f00672a22e27",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"SMS\",\n  \"target\": \"{{run_prefix}}-rate\",\n  \"payload\": \"rate attempt 1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/send",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "send"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-4d63c528-0046-4ae1-ae8c-f00672a22e27"
+        },
+        {
+          "name": "Rate limit admits attempt 2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 and JSON\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "const dispatchSchema = {",
+                  "  type: \"object\",",
+                  "  required: [\"id\", \"type\", \"target\", \"payload\", \"status\", \"failureCount\", \"dispatchCount\", \"blocked\", \"message\", \"createdAt\", \"updatedAt\"],",
+                  "  properties: {",
+                  "    id: {type: \"integer\", minimum: 1},",
+                  "    type: {type: \"string\"},",
+                  "    target: {type: \"string\"},",
+                  "    payload: {type: \"string\"},",
+                  "    status: {enum: [\"N\", \"S\", \"U\", \"E\", \"R\"]},",
+                  "    failureCount: {type: \"integer\", minimum: 0},",
+                  "    dispatchCount: {type: \"integer\", minimum: 1},",
+                  "    blocked: {enum: [\"Y\", \"N\"]},",
+                  "    message: {type: \"string\"},",
+                  "    createdAt: {type: \"integer\", minimum: 1000000000000},",
+                  "    updatedAt: {type: \"integer\", minimum: 1000000000000}",
+                  "  }",
+                  "};",
+                  "pm.test(\"Dispatch response matches legacy schema\", () => {",
+                  "  pm.response.to.have.jsonSchema(dispatchSchema);",
+                  "  pm.expect(response.updatedAt).to.be.at.least(response.createdAt);",
+                  "});",
+                  "pm.test(\"Dispatch reflects expected outcome\", () => {",
+                  "  pm.expect(response).to.include({type: \"SMS\", target: pm.variables.get(\"run_prefix\") + \"-rate\", payload: \"rate attempt 2\", status: \"S\", failureCount: 0, blocked: \"N\"});",
+                  "});",
+                  "pm.variables.set(\"rate_2\", JSON.stringify(response));"
+                ]
+              }
+            }
+          ],
+          "id": "35b12451-d756-4b5f-99c6-bf9bb97987a1",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"SMS\",\n  \"target\": \"{{run_prefix}}-rate\",\n  \"payload\": \"rate attempt 2\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/send",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "send"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-35b12451-d756-4b5f-99c6-bf9bb97987a1"
+        },
+        {
+          "name": "Rate limit admits attempt 3",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 and JSON\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "const dispatchSchema = {",
+                  "  type: \"object\",",
+                  "  required: [\"id\", \"type\", \"target\", \"payload\", \"status\", \"failureCount\", \"dispatchCount\", \"blocked\", \"message\", \"createdAt\", \"updatedAt\"],",
+                  "  properties: {",
+                  "    id: {type: \"integer\", minimum: 1},",
+                  "    type: {type: \"string\"},",
+                  "    target: {type: \"string\"},",
+                  "    payload: {type: \"string\"},",
+                  "    status: {enum: [\"N\", \"S\", \"U\", \"E\", \"R\"]},",
+                  "    failureCount: {type: \"integer\", minimum: 0},",
+                  "    dispatchCount: {type: \"integer\", minimum: 1},",
+                  "    blocked: {enum: [\"Y\", \"N\"]},",
+                  "    message: {type: \"string\"},",
+                  "    createdAt: {type: \"integer\", minimum: 1000000000000},",
+                  "    updatedAt: {type: \"integer\", minimum: 1000000000000}",
+                  "  }",
+                  "};",
+                  "pm.test(\"Dispatch response matches legacy schema\", () => {",
+                  "  pm.response.to.have.jsonSchema(dispatchSchema);",
+                  "  pm.expect(response.updatedAt).to.be.at.least(response.createdAt);",
+                  "});",
+                  "pm.test(\"Dispatch reflects expected outcome\", () => {",
+                  "  pm.expect(response).to.include({type: \"SMS\", target: pm.variables.get(\"run_prefix\") + \"-rate\", payload: \"rate attempt 3\", status: \"S\", failureCount: 0, blocked: \"N\"});",
+                  "});",
+                  "pm.variables.set(\"rate_3\", JSON.stringify(response));"
+                ]
+              }
+            }
+          ],
+          "id": "96a4a97a-2189-476e-b8cd-87912bd881ba",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"SMS\",\n  \"target\": \"{{run_prefix}}-rate\",\n  \"payload\": \"rate attempt 3\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/send",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "send"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-96a4a97a-2189-476e-b8cd-87912bd881ba"
+        },
+        {
+          "name": "Rate limit rejects fourth attempt",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 500 and JSON\", () => {",
+                  "  pm.response.to.have.status(500);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "pm.test(\"Legacy error response identifies status and route\", () => {",
+                  "  pm.expect(response).to.include({status: 500, path: \"/api/legacy/notifications/send\"});",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "991d07a5-f80a-42b2-9d79-a1d4ff21ac3c",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"SMS\",\n  \"target\": \"{{run_prefix}}-rate\",\n  \"payload\": \"rejected fourth attempt\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/send",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "send"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-991d07a5-f80a-42b2-9d79-a1d4ff21ac3c"
+        },
+        {
+          "name": "Rate-limited attempt leaves latest unchanged",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 and JSON\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "const dispatchSchema = {",
+                  "  type: \"object\",",
+                  "  required: [\"id\", \"type\", \"target\", \"payload\", \"status\", \"failureCount\", \"dispatchCount\", \"blocked\", \"message\", \"createdAt\", \"updatedAt\"],",
+                  "  properties: {",
+                  "    id: {type: \"integer\", minimum: 1},",
+                  "    type: {type: \"string\"},",
+                  "    target: {type: \"string\"},",
+                  "    payload: {type: \"string\"},",
+                  "    status: {enum: [\"N\", \"S\", \"U\", \"E\", \"R\"]},",
+                  "    failureCount: {type: \"integer\", minimum: 0},",
+                  "    dispatchCount: {type: \"integer\", minimum: 1},",
+                  "    blocked: {enum: [\"Y\", \"N\"]},",
+                  "    message: {type: \"string\"},",
+                  "    createdAt: {type: \"integer\", minimum: 1000000000000},",
+                  "    updatedAt: {type: \"integer\", minimum: 1000000000000}",
+                  "  }",
+                  "};",
+                  "pm.test(\"Dispatch response matches legacy schema\", () => {",
+                  "  pm.response.to.have.jsonSchema(dispatchSchema);",
+                  "  pm.expect(response.updatedAt).to.be.at.least(response.createdAt);",
+                  "});",
+                  "pm.test(\"Latest dispatch remains the expected record\", () => {",
+                  "  pm.expect(response).to.deep.equal(JSON.parse(pm.variables.get(\"rate_3\")));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "80216cc3-1ead-4533-bb31-1ba5bb844f0b",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/latest",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "latest"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-80216cc3-1ead-4533-bb31-1ba5bb844f0b"
+        },
+        {
+          "name": "Rate limit is scoped to the recipient",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 and JSON\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "const dispatchSchema = {",
+                  "  type: \"object\",",
+                  "  required: [\"id\", \"type\", \"target\", \"payload\", \"status\", \"failureCount\", \"dispatchCount\", \"blocked\", \"message\", \"createdAt\", \"updatedAt\"],",
+                  "  properties: {",
+                  "    id: {type: \"integer\", minimum: 1},",
+                  "    type: {type: \"string\"},",
+                  "    target: {type: \"string\"},",
+                  "    payload: {type: \"string\"},",
+                  "    status: {enum: [\"N\", \"S\", \"U\", \"E\", \"R\"]},",
+                  "    failureCount: {type: \"integer\", minimum: 0},",
+                  "    dispatchCount: {type: \"integer\", minimum: 1},",
+                  "    blocked: {enum: [\"Y\", \"N\"]},",
+                  "    message: {type: \"string\"},",
+                  "    createdAt: {type: \"integer\", minimum: 1000000000000},",
+                  "    updatedAt: {type: \"integer\", minimum: 1000000000000}",
+                  "  }",
+                  "};",
+                  "pm.test(\"Dispatch response matches legacy schema\", () => {",
+                  "  pm.response.to.have.jsonSchema(dispatchSchema);",
+                  "  pm.expect(response.updatedAt).to.be.at.least(response.createdAt);",
+                  "});",
+                  "pm.test(\"Dispatch reflects expected outcome\", () => {",
+                  "  pm.expect(response).to.include({type: \"SMS\", target: pm.variables.get(\"run_prefix\") + \"-other\", payload: \"postman baseline\", status: \"S\", failureCount: 0, blocked: \"N\"});",
+                  "});",
+                  "pm.variables.set(\"sent_other\", JSON.stringify(response));"
+                ]
+              }
+            }
+          ],
+          "id": "8ffff7d7-1d40-444e-a205-242589e14b34",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"SMS\",\n  \"target\": \"{{run_prefix}}-other\",\n  \"payload\": \"postman baseline\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/send",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "send"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-8ffff7d7-1d40-444e-a205-242589e14b34"
+        },
+        {
+          "name": "Verify persisted dispatches and policy rejections",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 and JSON\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "const dispatchSchema = {",
+                  "  type: \"object\",",
+                  "  required: [\"id\", \"type\", \"target\", \"payload\", \"status\", \"failureCount\", \"dispatchCount\", \"blocked\", \"message\", \"createdAt\", \"updatedAt\"],",
+                  "  properties: {",
+                  "    id: {type: \"integer\", minimum: 1},",
+                  "    type: {type: \"string\"},",
+                  "    target: {type: \"string\"},",
+                  "    payload: {type: \"string\"},",
+                  "    status: {enum: [\"N\", \"S\", \"U\", \"E\", \"R\"]},",
+                  "    failureCount: {type: \"integer\", minimum: 0},",
+                  "    dispatchCount: {type: \"integer\", minimum: 1},",
+                  "    blocked: {enum: [\"Y\", \"N\"]},",
+                  "    message: {type: \"string\"},",
+                  "    createdAt: {type: \"integer\", minimum: 1000000000000},",
+                  "    updatedAt: {type: \"integer\", minimum: 1000000000000}",
+                  "  }",
+                  "};",
+                  "pm.test(\"History is a bounded array of dispatch records\", () => {",
+                  "  pm.response.to.have.jsonSchema({type: \"array\", maxItems: 20, items: dispatchSchema});",
+                  "});",
+                  "pm.test(\"History is ordered by descending dispatch ID\", () => {",
+                  "  pm.expect(response.every((row, i) => i === 0 || response[i - 1].id > row.id)).to.be.true;",
+                  "});",
+                  "const own = response.filter(row => row.target.startsWith(pm.variables.get(\"run_prefix\") + \"-\"));",
+                  "pm.test(\"History contains exactly this run's accepted and unsupported dispatches\", () => {",
+                  "  pm.expect(own).to.deep.equal([JSON.parse(pm.variables.get(\"sent_other\")), JSON.parse(pm.variables.get(\"rate_3\")), JSON.parse(pm.variables.get(\"rate_2\")), JSON.parse(pm.variables.get(\"rate_1\")), JSON.parse(pm.variables.get(\"unsupported\")), JSON.parse(pm.variables.get(\"sent_push\")), JSON.parse(pm.variables.get(\"sent_sms\")), JSON.parse(pm.variables.get(\"sent_email\"))]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "30c14c3f-0397-4882-956e-f772e8a02427",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/history",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "history"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-30c14c3f-0397-4882-956e-f772e8a02427"
+        }
+      ],
+      "id": "a39a7a44-5e99-4323-9ad8-fcff6a2b1cda",
+      "description": "Run in order on an isolated instance, with no delay between requests so all four rate-limit attempts occur within one minute.",
+      "createdAt": "2026-12-09T10:38:33.000Z",
+      "updatedAt": "2026-12-09T10:38:33.000Z",
+      "uid": "7791156-a39a7a44-5e99-4323-9ad8-fcff6a2b1cda"
+    },
+    {
+      "name": "Failure tracking and circuit breaker",
+      "item": [
+        {
+          "name": "Force delivery failure before a successful reset",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set(\"run_prefix\", \"pm-\" + pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 500 and JSON\", () => {",
+                  "  pm.response.to.have.status(500);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "pm.test(\"Legacy error response identifies status and route\", () => {",
+                  "  pm.expect(response).to.include({status: 500, path: \"/api/legacy/notifications/send\"});",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "46826157-76f3-446a-92db-348f31ebb4d1",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"EMAIL\",\n  \"target\": \"{{run_prefix}}-error-reset\",\n  \"payload\": \"postman baseline\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/send",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "send"
+              ]
+            },
+            "description": "Start here in Collection Runner to generate fresh recipient IDs."
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-46826157-76f3-446a-92db-348f31ebb4d1"
+        },
+        {
+          "name": "First failure is persisted",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 and JSON\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "const dispatchSchema = {",
+                  "  type: \"object\",",
+                  "  required: [\"id\", \"type\", \"target\", \"payload\", \"status\", \"failureCount\", \"dispatchCount\", \"blocked\", \"message\", \"createdAt\", \"updatedAt\"],",
+                  "  properties: {",
+                  "    id: {type: \"integer\", minimum: 1},",
+                  "    type: {type: \"string\"},",
+                  "    target: {type: \"string\"},",
+                  "    payload: {type: \"string\"},",
+                  "    status: {enum: [\"N\", \"S\", \"U\", \"E\", \"R\"]},",
+                  "    failureCount: {type: \"integer\", minimum: 0},",
+                  "    dispatchCount: {type: \"integer\", minimum: 1},",
+                  "    blocked: {enum: [\"Y\", \"N\"]},",
+                  "    message: {type: \"string\"},",
+                  "    createdAt: {type: \"integer\", minimum: 1000000000000},",
+                  "    updatedAt: {type: \"integer\", minimum: 1000000000000}",
+                  "  }",
+                  "};",
+                  "pm.test(\"Dispatch response matches legacy schema\", () => {",
+                  "  pm.response.to.have.jsonSchema(dispatchSchema);",
+                  "  pm.expect(response.updatedAt).to.be.at.least(response.createdAt);",
+                  "});",
+                  "pm.test(\"Dispatch reflects expected outcome\", () => {",
+                  "  pm.expect(response).to.include({type: \"EMAIL\", target: pm.variables.get(\"run_prefix\") + \"-error-reset\", status: \"E\", failureCount: 1, message: \"SMTP Timeout\"});",
+                  "});",
+                  "pm.variables.set(\"before_reset\", JSON.stringify(response));"
+                ]
+              }
+            }
+          ],
+          "id": "382a36bb-1790-4558-ad00-ae7b76e9e8b5",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/latest",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "latest"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-382a36bb-1790-4558-ad00-ae7b76e9e8b5"
+        },
+        {
+          "name": "Successful delivery resets failure count",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 and JSON\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "const dispatchSchema = {",
+                  "  type: \"object\",",
+                  "  required: [\"id\", \"type\", \"target\", \"payload\", \"status\", \"failureCount\", \"dispatchCount\", \"blocked\", \"message\", \"createdAt\", \"updatedAt\"],",
+                  "  properties: {",
+                  "    id: {type: \"integer\", minimum: 1},",
+                  "    type: {type: \"string\"},",
+                  "    target: {type: \"string\"},",
+                  "    payload: {type: \"string\"},",
+                  "    status: {enum: [\"N\", \"S\", \"U\", \"E\", \"R\"]},",
+                  "    failureCount: {type: \"integer\", minimum: 0},",
+                  "    dispatchCount: {type: \"integer\", minimum: 1},",
+                  "    blocked: {enum: [\"Y\", \"N\"]},",
+                  "    message: {type: \"string\"},",
+                  "    createdAt: {type: \"integer\", minimum: 1000000000000},",
+                  "    updatedAt: {type: \"integer\", minimum: 1000000000000}",
+                  "  }",
+                  "};",
+                  "pm.test(\"Dispatch response matches legacy schema\", () => {",
+                  "  pm.response.to.have.jsonSchema(dispatchSchema);",
+                  "  pm.expect(response.updatedAt).to.be.at.least(response.createdAt);",
+                  "});",
+                  "pm.test(\"Dispatch reflects expected outcome\", () => {",
+                  "  pm.expect(response).to.include({type: \"PUSH\", target: pm.variables.get(\"run_prefix\") + \"-reset\", payload: \"postman baseline\", status: \"S\", failureCount: 0, blocked: \"N\"});",
+                  "});",
+                  "pm.variables.set(\"reset_success\", JSON.stringify(response));"
+                ]
+              }
+            }
+          ],
+          "id": "caa6e728-c409-41e2-a29b-99a13c76455d",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"PUSH\",\n  \"target\": \"{{run_prefix}}-reset\",\n  \"payload\": \"postman baseline\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/send",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "send"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-caa6e728-c409-41e2-a29b-99a13c76455d"
+        },
+        {
+          "name": "Force consecutive delivery failure 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 500 and JSON\", () => {",
+                  "  pm.response.to.have.status(500);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "pm.test(\"Legacy error response identifies status and route\", () => {",
+                  "  pm.expect(response).to.include({status: 500, path: \"/api/legacy/notifications/send\"});",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "b3d1d584-3844-48c2-b2be-c719b05ea912",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"EMAIL\",\n  \"target\": \"{{run_prefix}}-error-1\",\n  \"payload\": \"postman baseline\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/send",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "send"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-b3d1d584-3844-48c2-b2be-c719b05ea912"
+        },
+        {
+          "name": "Failure 1 is persisted with count 1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 and JSON\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "const dispatchSchema = {",
+                  "  type: \"object\",",
+                  "  required: [\"id\", \"type\", \"target\", \"payload\", \"status\", \"failureCount\", \"dispatchCount\", \"blocked\", \"message\", \"createdAt\", \"updatedAt\"],",
+                  "  properties: {",
+                  "    id: {type: \"integer\", minimum: 1},",
+                  "    type: {type: \"string\"},",
+                  "    target: {type: \"string\"},",
+                  "    payload: {type: \"string\"},",
+                  "    status: {enum: [\"N\", \"S\", \"U\", \"E\", \"R\"]},",
+                  "    failureCount: {type: \"integer\", minimum: 0},",
+                  "    dispatchCount: {type: \"integer\", minimum: 1},",
+                  "    blocked: {enum: [\"Y\", \"N\"]},",
+                  "    message: {type: \"string\"},",
+                  "    createdAt: {type: \"integer\", minimum: 1000000000000},",
+                  "    updatedAt: {type: \"integer\", minimum: 1000000000000}",
+                  "  }",
+                  "};",
+                  "pm.test(\"Dispatch response matches legacy schema\", () => {",
+                  "  pm.response.to.have.jsonSchema(dispatchSchema);",
+                  "  pm.expect(response.updatedAt).to.be.at.least(response.createdAt);",
+                  "});",
+                  "pm.test(\"Dispatch reflects expected outcome\", () => {",
+                  "  pm.expect(response).to.include({type: \"EMAIL\", target: pm.variables.get(\"run_prefix\") + \"-error-1\", status: \"E\", failureCount: 1, message: \"SMTP Timeout\"});",
+                  "});",
+                  "pm.variables.set(\"failure_1\", JSON.stringify(response));"
+                ]
+              }
+            }
+          ],
+          "id": "1aa0a41b-26a7-43a2-9b47-afd7e8dd7d08",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/latest",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "latest"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-1aa0a41b-26a7-43a2-9b47-afd7e8dd7d08"
+        },
+        {
+          "name": "Force consecutive delivery failure 2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 500 and JSON\", () => {",
+                  "  pm.response.to.have.status(500);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "pm.test(\"Legacy error response identifies status and route\", () => {",
+                  "  pm.expect(response).to.include({status: 500, path: \"/api/legacy/notifications/send\"});",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "793500c0-a5e8-435e-b278-728f0d1c3d9d",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"EMAIL\",\n  \"target\": \"{{run_prefix}}-error-2\",\n  \"payload\": \"postman baseline\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/send",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "send"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-793500c0-a5e8-435e-b278-728f0d1c3d9d"
+        },
+        {
+          "name": "Failure 2 is persisted with count 2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 and JSON\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "const dispatchSchema = {",
+                  "  type: \"object\",",
+                  "  required: [\"id\", \"type\", \"target\", \"payload\", \"status\", \"failureCount\", \"dispatchCount\", \"blocked\", \"message\", \"createdAt\", \"updatedAt\"],",
+                  "  properties: {",
+                  "    id: {type: \"integer\", minimum: 1},",
+                  "    type: {type: \"string\"},",
+                  "    target: {type: \"string\"},",
+                  "    payload: {type: \"string\"},",
+                  "    status: {enum: [\"N\", \"S\", \"U\", \"E\", \"R\"]},",
+                  "    failureCount: {type: \"integer\", minimum: 0},",
+                  "    dispatchCount: {type: \"integer\", minimum: 1},",
+                  "    blocked: {enum: [\"Y\", \"N\"]},",
+                  "    message: {type: \"string\"},",
+                  "    createdAt: {type: \"integer\", minimum: 1000000000000},",
+                  "    updatedAt: {type: \"integer\", minimum: 1000000000000}",
+                  "  }",
+                  "};",
+                  "pm.test(\"Dispatch response matches legacy schema\", () => {",
+                  "  pm.response.to.have.jsonSchema(dispatchSchema);",
+                  "  pm.expect(response.updatedAt).to.be.at.least(response.createdAt);",
+                  "});",
+                  "pm.test(\"Dispatch reflects expected outcome\", () => {",
+                  "  pm.expect(response).to.include({type: \"EMAIL\", target: pm.variables.get(\"run_prefix\") + \"-error-2\", status: \"E\", failureCount: 2, message: \"SMTP Timeout\"});",
+                  "});",
+                  "pm.variables.set(\"failure_2\", JSON.stringify(response));"
+                ]
+              }
+            }
+          ],
+          "id": "2d509752-e6d3-4cf8-bfb0-aab359994fe5",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/latest",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "latest"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-2d509752-e6d3-4cf8-bfb0-aab359994fe5"
+        },
+        {
+          "name": "Force consecutive delivery failure 3",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 500 and JSON\", () => {",
+                  "  pm.response.to.have.status(500);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "pm.test(\"Legacy error response identifies status and route\", () => {",
+                  "  pm.expect(response).to.include({status: 500, path: \"/api/legacy/notifications/send\"});",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "79857adf-d497-45b8-80b4-4f2ff6342dc9",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"EMAIL\",\n  \"target\": \"{{run_prefix}}-error-3\",\n  \"payload\": \"postman baseline\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/send",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "send"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-79857adf-d497-45b8-80b4-4f2ff6342dc9"
+        },
+        {
+          "name": "Failure 3 is persisted with count 3",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 and JSON\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "const dispatchSchema = {",
+                  "  type: \"object\",",
+                  "  required: [\"id\", \"type\", \"target\", \"payload\", \"status\", \"failureCount\", \"dispatchCount\", \"blocked\", \"message\", \"createdAt\", \"updatedAt\"],",
+                  "  properties: {",
+                  "    id: {type: \"integer\", minimum: 1},",
+                  "    type: {type: \"string\"},",
+                  "    target: {type: \"string\"},",
+                  "    payload: {type: \"string\"},",
+                  "    status: {enum: [\"N\", \"S\", \"U\", \"E\", \"R\"]},",
+                  "    failureCount: {type: \"integer\", minimum: 0},",
+                  "    dispatchCount: {type: \"integer\", minimum: 1},",
+                  "    blocked: {enum: [\"Y\", \"N\"]},",
+                  "    message: {type: \"string\"},",
+                  "    createdAt: {type: \"integer\", minimum: 1000000000000},",
+                  "    updatedAt: {type: \"integer\", minimum: 1000000000000}",
+                  "  }",
+                  "};",
+                  "pm.test(\"Dispatch response matches legacy schema\", () => {",
+                  "  pm.response.to.have.jsonSchema(dispatchSchema);",
+                  "  pm.expect(response.updatedAt).to.be.at.least(response.createdAt);",
+                  "});",
+                  "pm.test(\"Dispatch reflects expected outcome\", () => {",
+                  "  pm.expect(response).to.include({type: \"EMAIL\", target: pm.variables.get(\"run_prefix\") + \"-error-3\", status: \"E\", failureCount: 3, message: \"SMTP Timeout\"});",
+                  "});",
+                  "pm.variables.set(\"failure_3\", JSON.stringify(response));"
+                ]
+              }
+            }
+          ],
+          "id": "5d41d831-73a3-41f8-91e4-06f12ca0914c",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/latest",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "latest"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-5d41d831-73a3-41f8-91e4-06f12ca0914c"
+        },
+        {
+          "name": "Reject subsequent dispatch with open circuit",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 500 and JSON\", () => {",
+                  "  pm.response.to.have.status(500);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "pm.test(\"Legacy error response identifies status and route\", () => {",
+                  "  pm.expect(response).to.include({status: 500, path: \"/api/legacy/notifications/send\"});",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "0ad09348-d752-4ce6-a471-9f1480f95b0f",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"SMS\",\n  \"target\": \"{{run_prefix}}-circuit\",\n  \"payload\": \"postman baseline\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/send",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "send"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-0ad09348-d752-4ce6-a471-9f1480f95b0f"
+        },
+        {
+          "name": "Open circuit rejection is persisted",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 and JSON\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "const dispatchSchema = {",
+                  "  type: \"object\",",
+                  "  required: [\"id\", \"type\", \"target\", \"payload\", \"status\", \"failureCount\", \"dispatchCount\", \"blocked\", \"message\", \"createdAt\", \"updatedAt\"],",
+                  "  properties: {",
+                  "    id: {type: \"integer\", minimum: 1},",
+                  "    type: {type: \"string\"},",
+                  "    target: {type: \"string\"},",
+                  "    payload: {type: \"string\"},",
+                  "    status: {enum: [\"N\", \"S\", \"U\", \"E\", \"R\"]},",
+                  "    failureCount: {type: \"integer\", minimum: 0},",
+                  "    dispatchCount: {type: \"integer\", minimum: 1},",
+                  "    blocked: {enum: [\"Y\", \"N\"]},",
+                  "    message: {type: \"string\"},",
+                  "    createdAt: {type: \"integer\", minimum: 1000000000000},",
+                  "    updatedAt: {type: \"integer\", minimum: 1000000000000}",
+                  "  }",
+                  "};",
+                  "pm.test(\"Dispatch response matches legacy schema\", () => {",
+                  "  pm.response.to.have.jsonSchema(dispatchSchema);",
+                  "  pm.expect(response.updatedAt).to.be.at.least(response.createdAt);",
+                  "});",
+                  "pm.test(\"Dispatch reflects expected outcome\", () => {",
+                  "  pm.expect(response).to.include({type: \"SMS\", target: pm.variables.get(\"run_prefix\") + \"-circuit\", status: \"R\", failureCount: 3, message: \"Circuit breaker OPEN via database state.\"});",
+                  "});",
+                  "pm.variables.set(\"circuit_rejection\", JSON.stringify(response));"
+                ]
+              }
+            }
+          ],
+          "id": "d1719c4e-c8d0-4a00-bc60-bd89f86af688",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/latest",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "latest"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-d1719c4e-c8d0-4a00-bc60-bd89f86af688"
+        },
+        {
+          "name": "Verify failure and circuit breaker history",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"HTTP 200 and JSON\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.match(/^application\\/json\\b/i);",
+                  "});",
+                  "const response = pm.response.json();",
+                  "const dispatchSchema = {",
+                  "  type: \"object\",",
+                  "  required: [\"id\", \"type\", \"target\", \"payload\", \"status\", \"failureCount\", \"dispatchCount\", \"blocked\", \"message\", \"createdAt\", \"updatedAt\"],",
+                  "  properties: {",
+                  "    id: {type: \"integer\", minimum: 1},",
+                  "    type: {type: \"string\"},",
+                  "    target: {type: \"string\"},",
+                  "    payload: {type: \"string\"},",
+                  "    status: {enum: [\"N\", \"S\", \"U\", \"E\", \"R\"]},",
+                  "    failureCount: {type: \"integer\", minimum: 0},",
+                  "    dispatchCount: {type: \"integer\", minimum: 1},",
+                  "    blocked: {enum: [\"Y\", \"N\"]},",
+                  "    message: {type: \"string\"},",
+                  "    createdAt: {type: \"integer\", minimum: 1000000000000},",
+                  "    updatedAt: {type: \"integer\", minimum: 1000000000000}",
+                  "  }",
+                  "};",
+                  "pm.test(\"History is a bounded array of dispatch records\", () => {",
+                  "  pm.response.to.have.jsonSchema({type: \"array\", maxItems: 20, items: dispatchSchema});",
+                  "});",
+                  "pm.test(\"History is ordered by descending dispatch ID\", () => {",
+                  "  pm.expect(response.every((row, i) => i === 0 || response[i - 1].id > row.id)).to.be.true;",
+                  "});",
+                  "const own = response.filter(row => row.target.startsWith(pm.variables.get(\"run_prefix\") + \"-\"));",
+                  "pm.test(\"History preserves the failure, reset, and rejection sequence\", () => {",
+                  "  pm.expect(own).to.deep.equal([JSON.parse(pm.variables.get(\"circuit_rejection\")), JSON.parse(pm.variables.get(\"failure_3\")), JSON.parse(pm.variables.get(\"failure_2\")), JSON.parse(pm.variables.get(\"failure_1\")), JSON.parse(pm.variables.get(\"reset_success\")), JSON.parse(pm.variables.get(\"before_reset\"))]);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "id": "6531362c-3f9d-4fd6-9927-295eec5677aa",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{notification_base_url}}/api/legacy/notifications/history",
+              "host": [
+                "{{notification_base_url}}"
+              ],
+              "path": [
+                "api",
+                "legacy",
+                "notifications",
+                "history"
+              ]
+            }
+          },
+          "response": [],
+          "createdAt": "2026-12-09T10:38:33.000Z",
+          "updatedAt": "2026-12-09T10:38:33.000Z",
+          "uid": "7791156-6531362c-3f9d-4fd6-9927-295eec5677aa"
+        }
+      ],
+      "id": "ff10f6d0-f7fb-444c-a289-eb459d9dba21",
+      "description": "Run last. This folder assumes a closed circuit and leaves it open. Restart the isolated in-memory service before rerunning.",
+      "createdAt": "2026-12-09T10:38:33.000Z",
+      "updatedAt": "2026-12-09T10:38:33.000Z",
+      "uid": "7791156-ff10f6d0-f7fb-444c-a289-eb459d9dba21"
+    }
+  ],
+  "variable": [
+    {
+      "key": "notification_base_url",
+      "value": "http://127.0.0.1:8080"
+    }
+  ]
+}
