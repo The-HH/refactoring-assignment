@@ -1,0 +1,5 @@
+spring:
+  jackson:
+    datatype:
+      datetime:
+        write-dates-as-timestamps: true
