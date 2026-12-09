@@ -3,8 +3,8 @@ package com.example.homework.notification.persistence;
 import com.example.homework.notification.domain.Dispatch;
 import com.example.homework.notification.domain.DispatchStatus;
 
-import java.sql.Timestamp;
-import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -39,16 +39,35 @@ public class DispatchRepository {
                 "select failure_count from dispatch_state where id = 1 for update", Integer.class);
     }
 
-    public int countAttemptsSince(String target, Instant cutoff) {
+    public LocalDateTime databaseTime() {
+        return jdbcTemplate.queryForObject("select dispatch_clock()", LocalDateTime.class)
+                .truncatedTo(ChronoUnit.MILLIS);
+    }
+
+    public int countAttemptsSince(String target, LocalDateTime cutoff) {
         return jdbcTemplate.queryForObject("""
                 select count(*) from ntf_tx
                 where tgt = ? and crt >= ?
-                """, Integer.class, target, Timestamp.from(cutoff));
+                """, Integer.class, target, cutoff);
+    }
+
+    public boolean isRecipientBlocked(String target) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
+                select exists (select 1 from blocked_recipient where target = lower(?))
+                """, Boolean.class, target));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public Dispatch recordDispatch(String type, String target, String payload, Instant startedAt,
-                               DispatchStatus status, int failureCount, String message) {
+    public Dispatch updatePayload(long id, String payload) {
+        int updated = jdbcTemplate.update("""
+                update ntf_tx set pld = ?, upd = greatest(upd, ?) where id = ?
+                """, payload, databaseTime(), id);
+        return updated == 0 ? null : findById(id);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Dispatch recordDispatch(String type, String target, String payload, LocalDateTime startedAt,
+                                   DispatchStatus status, int failureCount, String message) {
         jdbcTemplate.update("""
                 update dispatch_state set failure_count = ?, dispatch_count = dispatch_count + 1 where id = 1
                 """, failureCount);
@@ -61,7 +80,7 @@ public class DispatchRepository {
                 insert into ntf_tx(id, tp, tgt, pld, st, fc, dc, bl, lm, crt, upd)
                 values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, id, type, target, payload, status.code(), failureCount, dispatchCount,
-                "N", detail, Timestamp.from(startedAt), new Timestamp(System.currentTimeMillis()));
+                "N", detail, startedAt, databaseTime());
         return findById(id);
     }
 

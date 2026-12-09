@@ -6,7 +6,6 @@ import com.example.homework.notification.domain.DispatchStatus;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.time.Instant;
 import java.util.UUID;
 
 import org.flywaydb.core.Flyway;
@@ -26,7 +25,7 @@ class DispatchMigrationIntegrationTest {
         var dataSource = newDatabase();
         try (var connection = dataSource.getConnection()) {
             Flyway flyway = Flyway.configure().dataSource(dataSource).load();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(2);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(4);
             var repository = new DispatchRepository(new JdbcTemplate(dataSource));
 
             assertThat(repository.getHistory()).isEmpty();
@@ -61,7 +60,7 @@ class DispatchMigrationIntegrationTest {
 
             assertThatThrownBy(flyway::migrate).isInstanceOf(FlywayException.class);
             flyway.baseline();
-            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(1);
+            assertThat(flyway.migrate().migrationsExecuted).isEqualTo(3);
             assertThat(jdbc.queryForList(readHistory)).isEqualTo(originalRows);
             assertThat(jdbc.queryForList("""
                     select column_name from information_schema.index_columns
@@ -79,9 +78,11 @@ class DispatchMigrationIntegrationTest {
     }
 
     private Dispatch recordUnsupportedAttempt(DriverManagerDataSource dataSource, DispatchRepository repository) {
-        return new TransactionTemplate(new DataSourceTransactionManager(dataSource)).execute(ignored ->
-                repository.recordDispatch("FAX", "new recipient", "hello", Instant.now(), DispatchStatus.UNKNOWN,
-                        repository.lockStateAndGetFailureCount(), "Unsupported type: FAX"));
+        return new TransactionTemplate(new DataSourceTransactionManager(dataSource)).execute(ignored -> {
+            int failureCount = repository.lockStateAndGetFailureCount();
+            return repository.recordDispatch("FAX", "new recipient", "hello", repository.databaseTime(),
+                    DispatchStatus.UNKNOWN, failureCount, "Unsupported type: FAX");
+        });
     }
 
     private DriverManagerDataSource newDatabase() {

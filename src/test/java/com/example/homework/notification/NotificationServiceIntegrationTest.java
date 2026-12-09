@@ -7,14 +7,18 @@ import com.example.homework.notification.service.DispatchException.Code;
 import com.example.homework.notification.service.NotificationService;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,11 +29,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE,
         properties = "spring.datasource.url=jdbc:h2:mem:${random.uuid};MODE=PostgreSQL;DB_CLOSE_ON_EXIT=FALSE")
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 public class NotificationServiceIntegrationTest {
+    private static final AtomicReference<LocalDateTime> TEST_DATABASE_TIME = new AtomicReference<>();
 
     @Autowired
     private NotificationService service;
@@ -39,6 +46,52 @@ public class NotificationServiceIntegrationTest {
 
     @Autowired
     private AutowireCapableBeanFactory beanFactory;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @Test
+    void rateLimitUsesShiftedDatabaseClockAfterWaitingForLock() throws Exception {
+        LocalDateTime initialTime = LocalDateTime.now().plusHours(4).withNano(0);
+        TEST_DATABASE_TIME.set(initialTime);
+        jdbcTemplate.execute("drop alias dispatch_clock");
+        jdbcTemplate.execute("create alias dispatch_clock for '"
+                + NotificationServiceIntegrationTest.class.getName() + ".testDatabaseTime()'");
+
+        String target = "shared-recipient";
+        for (int attempt = 0; attempt < 3; attempt++) {
+            assertThat(service.send("SMS", target, "hello").createdAt().toLocalDateTime()).isEqualTo(initialTime);
+        }
+
+        LocalDateTime boundary = initialTime.plusMinutes(1);
+        TEST_DATABASE_TIME.set(boundary);
+        DispatchException rejection = assertThrows(DispatchException.class, () -> service.send("SMS", target, "hello"));
+        assertThat(rejection.code()).isEqualTo(Code.RATE_LIMITED);
+
+        LocalDateTime afterBoundary = boundary.plusNanos(1_000_000);
+        NotificationService otherService = beanFactory.createBean(NotificationService.class);
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            Future<Dispatch> waitingAttempt = new TransactionTemplate(transactionManager).execute(ignored -> {
+                jdbcTemplate.queryForObject("select id from dispatch_state where id = 1 for update", Integer.class);
+                Future<Dispatch> attempt = executor.submit(() -> otherService.send("SMS", target, "hello"));
+                await().pollInSameThread().pollInterval(Duration.ofMillis(10)).atMost(Duration.ofSeconds(2))
+                        .until(() -> jdbcTemplate.queryForObject("""
+                                select count(*) from information_schema.sessions where blocker_id = session_id()
+                                """, Integer.class) == 1);
+                TEST_DATABASE_TIME.set(afterBoundary);
+                return attempt;
+            });
+            Dispatch accepted = waitingAttempt.get(5, TimeUnit.SECONDS);
+            assertThat(accepted.status()).isEqualTo(DispatchStatus.SENT);
+            assertThat(accepted.createdAt().toLocalDateTime()).isEqualTo(afterBoundary);
+            assertThat(accepted.updatedAt().toLocalDateTime()).isEqualTo(afterBoundary);
+            assertThat(service.getHistory()).hasSize(4);
+        }
+    }
+
+    public static LocalDateTime testDatabaseTime() {
+        return TEST_DATABASE_TIME.get();
+    }
 
     @Test
     void concurrentAttemptsAcrossServiceInstancesRespectRecipientLimit() throws Exception {

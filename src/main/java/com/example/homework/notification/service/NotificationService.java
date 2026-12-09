@@ -9,7 +9,7 @@ import com.example.homework.notification.domain.DispatchStatus;
 import com.example.homework.notification.persistence.DispatchRepository;
 import com.example.homework.notification.service.DispatchException.Code;
 
-import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -72,7 +72,10 @@ public class NotificationService {
 
     private SendResult sendInTransaction(String originalType, String type, String target, String payload) {
         int failureCount = repository.lockStateAndGetFailureCount();
-        Instant startedAt = Instant.ofEpochMilli(System.currentTimeMillis());
+        if (repository.isRecipientBlocked(target)) {
+            throw new DispatchException(Code.RECIPIENT_BLOCKED, "Recipient is blocked.");
+        }
+        LocalDateTime startedAt = repository.databaseTime();
         if (repository.countAttemptsSince(target, startedAt.minusSeconds(60)) >= 3) {
             throw new DispatchException(Code.RATE_LIMITED, "Recipient has reached the one-minute dispatch limit.");
         }
@@ -100,6 +103,19 @@ public class NotificationService {
 
         return new SendResult(repository.recordDispatch(type, target, payload, startedAt,
                 DispatchStatus.SENT, 0, "SENT"), null);
+    }
+
+    public Dispatch updatePayload(long id, String payload) {
+        if (payload == null) {
+            throw new DispatchException(Code.INVALID_REQUEST, "Payload is mandatory.");
+        }
+        return transaction.execute(ignored -> {
+            Dispatch updated = repository.updatePayload(id, payload);
+            if (updated == null) {
+                throw new DispatchException(Code.DISPATCH_NOT_FOUND, "Notification dispatch was not found.");
+            }
+            return updated;
+        });
     }
 
     public List<Dispatch> getHistory() {
