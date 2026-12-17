@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 @Component("simulated")
-//@Profile("!prod & (local | test)")
+@Profile("!prod & (local | test)")
 public class SimulatedChannelFactory implements ChannelFactory {
     @Override
     public NotificationChannel create(ChannelSettings settings) {
