@@ -1,0 +1,57 @@
+spring:
+  config:
+    activate:
+      on-profile: "test & !prod"
+  datasource:
+    url: ${TEST_DB_URL}
+    username: ${TEST_DB_USERNAME}
+    password: ${TEST_DB_PASSWORD}
+
+notification:
+  channels:
+    EMAIL:
+      provider: simulated
+      result: CHANNEL_FAILURE
+    SMS:
+      provider: simulated
+      result: SUCCESS
+    PUSH:
+      provider: simulated
+      result: TARGET_FAILURE
+    WHATSAPP:
+      provider: simulated
+      result: UNKNOWN_FAILURE
+
+---
+# Overrides used by the service and HTTP integration tests.
+spring:
+  config:
+    activate:
+      on-profile: "test & dispatch-scenarios & !prod"
+
+notification:
+  channels:
+    EMAIL:
+      result: SUCCESS
+    SMS:
+      target-failure-threshold: 3
+    PUSH:
+      result: SUCCESS
+    WHATSAPP:
+      enabled: false
+    EMAIL_FAILURE:
+      enabled: true
+      provider: simulated
+      result: CHANNEL_FAILURE
+      target-failure-threshold: 2
+      circuit-breaker:
+        failure-threshold: 3
+        recovery-time: 60s
+    SLACK:
+      enabled: true
+      provider: simulated
+      result: TARGET_FAILURE
+      target-failure-threshold: 2
+      circuit-breaker:
+        failure-threshold: 3
+        recovery-time: 60s
