@@ -4,7 +4,8 @@
 !/ASSIGNMENT.md
 !tests/api/postman/README.md
 !tests/frontend/e2e/README.md
-#*.ps1
+*.pdf
+*.ps1
 
 # Ignore IntelliJ IDEA project files.
 .idea/
