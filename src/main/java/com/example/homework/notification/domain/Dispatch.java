@@ -1,6 +1,6 @@
 package com.example.homework.notification.domain;
 
-import java.sql.Timestamp;
+import java.time.Instant;
 
 public record Dispatch(
         long id,
@@ -8,11 +8,8 @@ public record Dispatch(
         String target,
         String payload,
         DispatchStatus status,
-        int failureCount,
-        int dispatchCount,
-        String blocked,
-        String message,
-        Timestamp createdAt,
-        Timestamp updatedAt
+        FailureReason failureReason,
+        Instant createdAt,
+        Instant completedAt
 ) {
 }

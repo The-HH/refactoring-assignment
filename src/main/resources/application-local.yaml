@@ -1,0 +1,23 @@
+spring:
+  config:
+    activate:
+      on-profile: "local & !prod & !test"
+  flyway:
+    locations:
+      - classpath:db/migration
+      - classpath:db/local
+
+notification:
+  channels:
+    EMAIL:
+      provider: simulated
+      result: CHANNEL_FAILURE
+    SMS:
+      provider: simulated
+      result: SUCCESS
+    PUSH:
+      provider: simulated
+      result: TARGET_FAILURE
+    WHATSAPP:
+      provider: simulated
+      result: UNKNOWN_FAILURE
