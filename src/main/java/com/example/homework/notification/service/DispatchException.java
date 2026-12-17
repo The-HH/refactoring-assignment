@@ -1,29 +1,23 @@
 package com.example.homework.notification.service;
 
+import lombok.Getter;
+import lombok.experimental.Accessors;
+
+@Getter
+@Accessors(fluent = true)
 public class DispatchException extends RuntimeException {
-    public enum Code {
-        INVALID_REQUEST,
-        DISPATCH_NOT_FOUND,
-        RECIPIENT_BLOCKED,
-        RATE_LIMITED,
-        UNSUPPORTED_TYPE,
-        DELIVERY_FAILED,
-        CIRCUIT_OPEN
+    private final ErrorCode code;
+    private final Long dispatchId;
+    private final Long retryAfterSeconds;
+
+    DispatchException(ErrorCode code) {
+        this(code, null, null);
     }
 
-    private final Code code;
-
-    DispatchException(Code code, String message) {
-        super(message);
+    DispatchException(ErrorCode code, Long dispatchId, Long retryAfterSeconds) {
+        super(code.name());
         this.code = code;
-    }
-
-    DispatchException(Code code, RuntimeException cause) {
-        super(cause.getMessage(), cause);
-        this.code = code;
-    }
-
-    public Code code() {
-        return code;
+        this.dispatchId = dispatchId;
+        this.retryAfterSeconds = retryAfterSeconds;
     }
 }
