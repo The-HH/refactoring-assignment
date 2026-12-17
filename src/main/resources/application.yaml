@@ -1,12 +1,67 @@
 spring:
   datasource:
-    url: jdbc:h2:mem:demo;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
-    username: sa
-    password: ""
-  sql:
-    init:
-      mode: never
-  jackson:
-    datatype:
-      datetime:
-        write-dates-as-timestamps: true
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      schema: dispatch
+  flyway:
+    default-schema: dispatch
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+notification:
+  rate-limit:
+    max-attempts: 3
+    window: 60s
+  history:
+    default-limit: 20
+  channels:
+    EMAIL:
+      enabled: true
+      target-failure-threshold: 10
+      circuit-breaker:
+        failure-threshold: 3
+        recovery-time: 60s
+    SMS:
+      enabled: true
+      target-failure-threshold: 10
+      circuit-breaker:
+        failure-threshold: 3
+        recovery-time: 60s
+    PUSH:
+      enabled: true
+      target-failure-threshold: 2
+      circuit-breaker:
+        failure-threshold: 3
+        recovery-time: 60s
+    WHATSAPP:
+      enabled: true
+      target-failure-threshold: 20
+      circuit-breaker:
+        failure-threshold: 7
+        recovery-time: 30s
+    SLACK:
+      enabled: false
+      target-failure-threshold: 10
+      circuit-breaker:
+        failure-threshold: 3
+        recovery-time: 60s
+
+springdoc:
+  override-with-generic-response: false
+
+management:
+  endpoints:
+    web:
+      discovery:
+        enabled: false
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: false

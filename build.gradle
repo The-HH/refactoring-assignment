@@ -1,5 +1,6 @@
 plugins {
     id 'java'
+    id 'jacoco'
     id 'org.springframework.boot' version '4.2.0'
 }
 
@@ -19,15 +20,18 @@ repositories {
 
 dependencies {
     implementation platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
-    implementation('org.springframework.boot:spring-boot-starter-webmvc') {
-        exclude group: 'org.springframework.boot', module: 'spring-boot-starter-tomcat'
-    }
-    implementation('org.springframework.boot:spring-boot-starter-jetty') {
-        exclude group: 'org.apache.tomcat.embed', module: 'tomcat-embed-el'
-    }
-    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    compileOnly 'org.projectlombok:lombok'
+    annotationProcessor platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES)
+    annotationProcessor 'org.projectlombok:lombok'
+
+    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.3.0'
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     implementation 'org.springframework.boot:spring-boot-starter-flyway'
-    runtimeOnly 'com.h2database:h2'
+    runtimeOnly 'org.flywaydb:flyway-database-postgresql'
+    runtimeOnly 'org.postgresql:postgresql'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -35,4 +39,32 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+}
+
+tasks.named('test') {
+    finalizedBy tasks.named('jacocoTestReport')
+}
+
+tasks.named('jacocoTestReport') {
+    dependsOn tasks.named('test')
+    reports {
+        html.required = true
+        xml.required = true
+    }
+}
+
+tasks.named('bootRun') {
+    environment 'SPRING_PROFILES_ACTIVE', providers.environmentVariable('SPRING_PROFILES_ACTIVE').getOrElse('local')
+}
+
+tasks.register('bootRunTest', org.springframework.boot.gradle.tasks.run.BootRun) {
+    group = 'application'
+    description = 'Run the test profile with simulated providers and no test classes.'
+    mainClass = tasks.named('bootRun').flatMap { it.mainClass }
+    classpath = sourceSets.main.runtimeClasspath + files('src/test/resources')
+    systemProperty 'spring.profiles.active', 'test'
+}
+
+tasks.withType(Jar).configureEach {
+    exclude '**/application-local.yaml', '**/application-test.yaml', '**/db/local/**'
 }
