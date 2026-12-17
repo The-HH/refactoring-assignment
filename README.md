@@ -1,6 +1,6 @@
 # Notification Dispatch Service
 
-A Java 21 / Spring Boot service that sends `EMAIL`, `SMS` and `PUSH` notifications, records every attempt and enforces recipient and channel safeguards. The implementation uses simulated providers in local and test profiles; production providers are not included. See the [assignment](ASSIGNMENT.md).
+A Java 21 / Spring Boot service that sends `EMAIL`, `SMS` and `PUSH` notifications, records admitted delivery attempts and enforces recipient and channel safeguards. Rejections for blocked, suppressed or rate-limited recipients do not create dispatch records. The implementation uses simulated providers in local and test profiles; production providers are not included. See the [assignment](ASSIGNMENT.md).
 
 ## What changed from the original
 
@@ -18,12 +18,11 @@ A Java 21 / Spring Boot service that sends `EMAIL`, `SMS` and `PUSH` notificatio
 
 ## Safeguards and trade-offs
 
-- A blocked recipient is rejected before delivery. Recipient blocking is case-insensitive; the original spelling is retained in dispatch history.
+- A blocked recipient is rejected before delivery. Recipient blocking is case-insensitive; admitted dispatch records preserve the recipient's original spelling.
 - The default rate limit is three attempts per exact recipient in 60 seconds, across channels. The window includes its lower boundary, and a rejected request does not create a dispatch record.
-- Repeated target failures are tracked per recipient and channel. Success clears an unsuppressed failure streak; after the configured threshold suppresses a pair, an operator must release it manually.
-- Channel failures open that channel's circuit breaker. After its configured recovery time, the next request can probe the channel; success clears the breaker and another technical failure starts a new pause.
-- Each attempt and its state changes are written in one `READ_COMMITTED` transaction. The recipient lock serializes admission for that case-normalized recipient across channels; a channel-state lock serializes attempts for that channel across recipients and application instances. Both locks remain held during `adapter.deliver`, so slow providers can reduce throughput. The implementation measures that locked duration and logs `channel`, `lockHeldMs` and transaction outcome; it does not yet shorten the transaction.
-- The channel circuit breaker tracks consecutive technical failures per channel. When the configured threshold is reached it stores a recovery time. After that time, one request probes the channel: success closes the circuit, while another technical failure restarts the recovery pause. Target failures do not count as channel failures.
+- Repeated target failures are tracked per recipient and channel. Success clears an unsuppressed failure streak; after the configured threshold suppresses a pair, an operator must release it manually in the database. There is no API for releasing a suppressed pair.
+- `CHANNEL_FAILURE` increments that channel's circuit-breaker counter and opens the circuit at its configured threshold. After the recovery time, one request can probe the channel. `SUCCESS` closes the circuit; another `CHANNEL_FAILURE` starts a new pause. `TARGET_FAILURE` resets the channel counter and closes the circuit. `UNKNOWN_FAILURE` does not increment the counter, but during a recovery probe it restarts the pause.
+- Each delivery attempt and its state changes are written in one `READ_COMMITTED` transaction. The recipient lock serializes admission for that case-normalized recipient across channels; a channel-state lock serializes attempts for that channel across recipients and application instances. Both locks remain held during `adapter.deliver`, so slow providers can reduce throughput. The `lockHeldMs` log measures elapsed time from just before lock acquisition begins until transaction completion, including time waiting for locks; it is not the precise duration for which locks were held.
 
 ## Run locally
 
@@ -35,7 +34,7 @@ CREATE ROLE dispatch LOGIN;
 CREATE DATABASE dispatch OWNER dispatch;
 ```
 
-Set the connection values and run with the local profile. `bootRun` defaults to `local`; the profile selects the simulated providers.
+Set the connection values and run with the `local` profile. `bootRun` defaults to `local`; this profile activates `SimulatedChannelFactory`, which supplies the configured simulated delivery results. The current version relies on this profile to register the simulated channel provider.
 
 ```powershell
 $env:DB_URL = 'jdbc:postgresql://localhost:5432/dispatch'
@@ -44,7 +43,7 @@ $env:DB_PASSWORD = (Get-Credential -UserName 'dispatch' -Message 'Development da
 .\gradlew.bat bootRun
 ```
 
-The local profile simulates `EMAIL` as `CHANNEL_FAILURE`, `SMS` as `SUCCESS`, `PUSH` as `TARGET_FAILURE` and `WHATSAPP` as `UNKNOWN_FAILURE`. Provider results and per-channel thresholds are declared in [application.yaml](src/main/resources/application.yaml) and [application-local.yaml](src/main/resources/application-local.yaml). After Flyway applies migrations in the local profile, local callbacks clear dispatch/state tables and add one blocked-recipient example. The simulator is restricted to local/test profiles. A production deployment must provide real `ChannelFactory` implementations and configuration.
+With `local` active, `EMAIL` returns `CHANNEL_FAILURE`, `SMS` returns `SUCCESS`, `PUSH` returns `TARGET_FAILURE` and `WHATSAPP` returns `UNKNOWN_FAILURE`. Provider results and per-channel thresholds are declared in [application.yaml](src/main/resources/application.yaml) and [application-local.yaml](src/main/resources/application-local.yaml). After Flyway applies migrations in the local profile, local callbacks clear dispatch/state tables and add one blocked-recipient example. `SimulatedChannelFactory` is restricted to local/test profiles. A production deployment must provide real `ChannelFactory` implementations and configuration.
 
 ## API
 
@@ -58,7 +57,7 @@ Invoke-RestMethod http://localhost:8080/api/v1/dispatches -Method Post `
 
 The response contains an ID and a `Location` header. Read one attempt with `GET /api/v1/dispatches/{id}` or list recent attempts with `GET /api/v1/dispatches?limit=20`. The default limit is 20; the accepted range is 1–100. To continue, pass the last item ID from the previous page as an exclusive cursor, for example `GET /api/v1/dispatches?limit=20&beforeId=123`. The API trims and uppercases the channel, trims the recipient, and preserves the payload. Channel, recipient and payload must contain non-whitespace text; maximum lengths are 32, 255 and 4000 characters.
 
-Typical outcomes use `400` for invalid input (including malformed cursors), `403` for blocked/suppressed recipients, `404` for a missing dispatch, `422` for unsupported channels or target failures, `429` for rate limits, `502` for channel failures, `503` while a circuit is open or the database is unavailable, and `500` for unexpected internal failures. Error responses use `application/problem+json`. A recorded failed attempt includes its `dispatchId`; technical details are logged without recipient or payload content.
+Typical outcomes use `400` for invalid input (including malformed cursors), `403` for blocked/suppressed recipients, `404` for a missing dispatch, `422` for unsupported channels or target failures, `429` for rate limits, `502` for channel failures, `503` while a circuit is open or for recognized database connection failures, and `500` for unexpected internal failures. Error responses use `application/problem+json`. A recorded failed attempt includes its `dispatchId`; technical details are logged without recipient or payload content.
 
 ## Tests and coverage
 
